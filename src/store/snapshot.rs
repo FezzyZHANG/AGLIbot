@@ -54,6 +54,22 @@ async fn scan(
     Ok((count, format!("{:x}", hash.finalize())))
 }
 
+fn checked_index(raw: bson::Document) -> Result<IndexModel> {
+    let model: IndexModel = bson::from_document(raw.clone())?;
+    ensure!(
+        bson::to_document(&model)? == raw,
+        "unrepresented listIndexes field"
+    );
+    Ok(model)
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(())
+}
+
 pub(super) async fn backup(store: &MongoStore, dir: &Path) -> Result<()> {
     fs::create_dir(dir)?;
     let mut entries = Vec::new();
@@ -64,12 +80,14 @@ pub(super) async fn backup(store: &MongoStore, dir: &Path) -> Result<()> {
                 && bson::to_document(&spec.options)?.is_empty(),
             "snapshot requires ordinary collections with default options"
         );
-        let indexes = store
-            .collection(&spec.name)
-            .list_indexes()
-            .await?
-            .try_collect()
+        let mut cursor = store
+            .db
+            .run_cursor_command(doc! {"listIndexes": &spec.name})
             .await?;
+        let mut indexes = Vec::new();
+        while let Some(raw) = cursor.try_next().await? {
+            indexes.push(checked_index(raw)?);
+        }
         let mut file = File::create(stream_path(dir, entries.len()))?;
         let (count, digest) = scan(store, &spec.name, Some(&mut file)).await?;
         file.sync_all()?;
@@ -86,10 +104,10 @@ pub(super) async fn backup(store: &MongoStore, dir: &Path) -> Result<()> {
         collections: entries,
     };
     let bytes = bson::to_vec(&manifest)?;
-    fs::write(dir.join("manifest.bson"), &bytes)?;
-    fs::write(
-        dir.join("manifest.sha256"),
-        format!("{:x}", Sha256::digest(bytes)),
+    write_synced(&dir.join("manifest.bson"), &bytes)?;
+    write_synced(
+        &dir.join("manifest.sha256"),
+        format!("{:x}", Sha256::digest(bytes)).as_bytes(),
     )?;
     verify_files(dir)?;
     verify_database(store, &manifest).await
@@ -163,10 +181,6 @@ async fn verify_database(store: &MongoStore, manifest: &Manifest) -> Result<()> 
 pub(super) async fn restore(store: &MongoStore, dir: &Path, replace: bool) -> Result<()> {
     let manifest = verify_files(dir)?;
     let names = store.db.list_collection_names().await?;
-    ensure!(
-        !["admin", "local", "config"].contains(&store.db.name()),
-        "reserved database"
-    );
     if replace {
         ensure!(
             store.db.name() == manifest.database && store.hosts == manifest.hosts,
@@ -192,4 +206,17 @@ pub(super) async fn restore(store: &MongoStore, dir: &Path, replace: bool) -> Re
         }
     }
     verify_database(store, &manifest).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_index_fields_are_rejected() {
+        let mut index = doc! {"v":2, "key":{"n":1}, "name":"n_1"};
+        assert!(checked_index(index.clone()).is_ok());
+        index.insert("prepareUnique", true);
+        assert!(checked_index(index).is_err());
+    }
 }

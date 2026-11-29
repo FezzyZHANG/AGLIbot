@@ -37,12 +37,7 @@ function Stop-ReleaseWriters {
 }
 
 function Set-ReleasePointer([string]$sourceFile) {
-    $temp = "$pointer.$([Guid]::NewGuid())"
-    [IO.File]::Copy($sourceFile, $temp)
-    if (Test-Path -LiteralPath $pointer) {
-        [IO.File]::Replace($temp, $pointer, "$temp.previous")
-        [IO.File]::Delete("$temp.previous")
-    } else { [IO.File]::Move($temp, $pointer) }
+    Write-Durable $pointer ([IO.File]::ReadAllBytes($sourceFile))
 }
 
 function Get-LaunchedImage($record) {
@@ -57,7 +52,7 @@ function Confirm-LaunchPid($record, $image, $file) {
     }
 }
 
-function Start-ReleaseWriters {
+function Start-BotReady {
     & (Join-Path $PSScriptRoot 'start-bot.ps1') -Runtime $rt
     $botRecord = Join-Path $rt 'data\logs\current.json'
     $bot = Get-Content -Encoding UTF8 -LiteralPath $botRecord -Raw | ConvertFrom-Json
@@ -65,15 +60,20 @@ function Start-ReleaseWriters {
     while ($true) {
         $image = Get-LaunchedImage $bot
         if ($image.ExecutablePath -eq $bot.exe -and (Test-Path -LiteralPath $bot.out) -and (Select-String -LiteralPath $bot.out -Pattern 'AGLI is up' -SimpleMatch -Quiet)) {
+            if ($txn.phase -eq 'starting-bot') { Set-Phase 'bot-ready' }
             Confirm-LaunchPid $bot $image $botRecord
             break
         }
         if ($timer.Elapsed.TotalSeconds -ge $ReadyTimeoutSeconds) { throw 'bot readiness timeout' }
         Start-Sleep -Milliseconds 200
     }
+}
+
+function Start-PageReady {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $pageArgs = @{ Runtime = $rt }
     $record = Join-Path $rt 'data\logs\stickers-web.json'
-    if (Test-Path -LiteralPath $record) { $pageArgs.Port = (Get-Content -Encoding UTF8 $record -Raw | ConvertFrom-Json).port }
+    if (Test-Path -LiteralPath $record) { $pageArgs.Port = (Get-Content -Encoding UTF8 -LiteralPath $record -Raw | ConvertFrom-Json).port }
     & (Join-Path $PSScriptRoot 'start-stickers-web.ps1') @pageArgs
     $page = Get-Content -Encoding UTF8 -Raw -LiteralPath $record | ConvertFrom-Json
     $timer.Restart()
@@ -91,21 +91,105 @@ function Start-ReleaseWriters {
     throw 'sticker page readiness timeout'
 }
 
-function Invoke-Maintenance {
-    & $maintenance migrate-bson @args
-    if ($LASTEXITCODE -ne 0) { throw "database operation failed ($LASTEXITCODE)" }
+function Write-Durable([string]$path, [byte[]]$bytes) {
+    $temp = "$path.$([Guid]::NewGuid())"
+    $stream = [IO.FileStream]::new($temp, 'CreateNew', 'Write', 'None', 4096, 'WriteThrough')
+    try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+    if ([IO.File]::Exists($path)) {
+        [IO.File]::Replace($temp, $path, "$temp.previous")
+        [IO.File]::Delete("$temp.previous")
+    } else { [IO.File]::Move($temp, $path) }
+}
+
+function Read-Json($path) { Get-Content -Raw -Encoding UTF8 -LiteralPath $path | ConvertFrom-Json }
+
+function File-Hash($path) {
+    $value = (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash
+    if (-not $value) { throw 'missing SHA-256' }
+    $value.ToLowerInvariant()
+}
+
+function Assert-Hash($path, $expected) {
+    if (-not $expected -or (File-Hash $path) -ne $expected) { throw "SHA-256 mismatch: $path" }
+}
+
+function Assert-Images($release) {
+    Assert-Hash $release.exe $release.exe_sha256
+    if ($release.PSObject.Properties.Name -contains 'stickers_web_exe') {
+        Assert-Hash $release.stickers_web_exe $release.stickers_web_sha256
+    }
+}
+
+function Assert-StartAllowed($rt) {
+    $file = Join-Path $rt 'data\deploy-transaction.json'
+    if ([IO.File]::Exists($file)) {
+        $active = Read-Json $file
+        if (-not $active.id -or $active.id -cne $env:AGLI_DEPLOY_TRANSACTION) {
+            throw "deployment in progress; use deploy.ps1 -Rollback $($active.checkpoint)"
+        }
+    }
+}
+
+function Set-Phase($phase) {
+    $txn.phase = $phase
+    Write-Durable $marker ([Text.Encoding]::UTF8.GetBytes(($txn | ConvertTo-Json)))
+}
+
+function Expected-Database($rt) {
+    if (Get-ChildItem Env: | Where-Object Name -like 'MONGO_*') { throw 'remove process MONGO_* overrides before deployment' }
+    $values = @(foreach ($line in [IO.File]::ReadAllLines((Join-Path $rt '.env'))) {
+        if ($line -match '^\s*(?:export\s+)?MONGO_DATABASE\s*=\s*(?:"([^"$]+)"|''([^'']+)''|([^\s#$''"]+))\s*(?:#.*)?$') {
+            "$($Matches[1])$($Matches[2])$($Matches[3])"
+        } elseif ($line -match '^\s*(?:export\s+)?MONGO_DATABASE\s*=') { throw 'invalid runtime MONGO_DATABASE' }
+    })
+    if ($values.Count -ne 1 -or -not $values[0]) { throw 'expected one runtime MONGO_DATABASE' }
+    $values[0]
+}
+
+function Invoke-Maintenance([string]$phase, [string[]]$Arguments, [int[]]$allowed = @(0)) {
+    $log = [IO.File]::AppendText((Join-Path $checkpoint 'maintenance.log'))
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $maintenance migrate-bson @Arguments 2>&1 | ForEach-Object { $log.WriteLine($_.ToString()) }
+        $code = $LASTEXITCODE
+    } finally { $log.Dispose() }
+    Write-Host "$phase $code"
+    if ($allowed -notcontains $code) { throw "$phase failed ($code)" }
+    $code
+}
+
+function Confirm-Services {
+    $release = Read-Json $pointer
+    $bot = Read-Json (Join-Path $rt 'data\logs\current.json')
+    $page = Read-Json (Join-Path $rt 'data\logs\stickers-web.json')
+    $botImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($bot.pid)"
+    $pageImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($page.pid)"
+    $pageExe = if ($release.PSObject.Properties.Name -contains 'stickers_web_exe') { $release.stickers_web_exe } else { $release.exe }
+    if (-not $botImage -or -not $pageImage -or $bot.pid -eq $page.pid -or
+        $botImage.ExecutablePath -ne $release.exe -or $pageImage.ExecutablePath -ne $pageExe -or
+        -not (Get-NetTCPConnection -State Listen -LocalPort $page.port -OwningProcess $page.pid -ErrorAction SilentlyContinue)) {
+        throw 'final service verification failed'
+    }
 }
 
 function Restore-Checkpoint {
     $previous = Join-Path $checkpoint 'previous.json'
-    Stop-ReleaseWriters
-    Invoke-Maintenance --restore (Join-Path $checkpoint 'database')
-    if (Test-Path -LiteralPath $previous) {
-        if (-not (Test-Path -LiteralPath $pointer) -or (Get-FileHash $pointer).Hash -ne (Get-FileHash $previous).Hash) {
-            Set-ReleasePointer $previous
-        }
-        Start-ReleaseWriters
-    } else {
-        [IO.File]::Delete($pointer)
+    if ($txn.had_previous -isnot [bool]) { throw 'missing had_previous in checkpoint' }
+    Assert-Hash $maintenance $txn.maintenance_sha256
+    if ($txn.had_previous) {
+        Assert-Hash $previous $txn.previous_sha256
+        Assert-Images (Read-Json $previous)
     }
+    $complete = [IO.File]::Exists((Join-Path $checkpoint 'complete'))
+    if (-not $complete -and $txn.phase -notin 'prepared','backup','restarting-old') { throw 'incomplete checkpoint' }
+    if ($complete) { Set-Phase 'restoring' } else { Set-Phase 'restarting-old' }
+    Stop-ReleaseWriters
+    if ($complete) { $null = Invoke-Maintenance 'restore' @('--restore',(Join-Path $checkpoint 'database')) }
+    if ($txn.had_previous) {
+        if (-not [IO.File]::Exists($pointer) -or (File-Hash $pointer) -ne $txn.previous_sha256) { Set-ReleasePointer $previous }
+        Start-PageReady
+        Start-BotReady
+        Confirm-Services
+    } else { [IO.File]::Delete($pointer) }
+    [IO.File]::Delete($marker)
 }

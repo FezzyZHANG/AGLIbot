@@ -26,16 +26,28 @@ $backupRoot = Join-Path $data 'deploy-backups'
 New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
 $pointer = Join-Path $data 'release.json'
 $lock = [IO.File]::Open((Join-Path $data 'deploy.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+$marker = Join-Path $data 'deploy-transaction.json'
 $priorRoot = $env:AGLI_ROOT
+$priorExpected = $env:AGLI_EXPECT_DATABASE
+$priorTransaction = $env:AGLI_DEPLOY_TRANSACTION
 try {
+    $env:AGLI_EXPECT_DATABASE = Expected-Database $rt
     $env:AGLI_ROOT = $rt
-    Push-Location $rt
+    Push-Location -LiteralPath $rt
     try {
+        $active = if ([IO.File]::Exists($marker)) { Read-Json $marker }
+        if ([IO.File]::Exists($marker) -and (-not $Rollback -or -not $active.id)) {
+            throw "unfinished deployment; use -Rollback $($active.checkpoint)"
+        }
         if ($Rollback) {
             $checkpoint = (Resolve-Path -LiteralPath $Rollback).Path
             if ([IO.Path]::GetDirectoryName($checkpoint) -ne $backupRoot) { throw 'checkpoint outside this runtime' }
             $maintenance = Join-Path $checkpoint 'maintenance.exe'
-            if (-not (Test-Path -LiteralPath (Join-Path $checkpoint 'complete'))) { throw 'incomplete checkpoint' }
+            $txn = Read-Json (Join-Path $checkpoint 'checkpoint.json')
+            if (-not $txn.id -or $txn.checkpoint -ne $checkpoint -or
+                ($active -and ($active.id -ne $txn.id -or $active.checkpoint -ne $checkpoint))) { throw 'checkpoint transaction mismatch' }
+            $txn.phase = if ($active) { $active.phase } else { 'manual-rollback' }
+            $env:AGLI_DEPLOY_TRANSACTION = $txn.id
             Restore-Checkpoint
             return
         }
@@ -55,8 +67,12 @@ try {
         Native git -C $src worktree add -q --detach $wt $target
         if ($LASTEXITCODE -ne 0) { throw 'worktree add failed' }
         try {
+            $schemaSource = Join-Path $wt 'src\store\migrate.rs'
+            $legacy = -not (Test-Path -LiteralPath $schemaSource)
+            $hasPreflight = -not $legacy -and (Select-String -LiteralPath $schemaSource -Pattern '"--preflight"' -SimpleMatch -Quiet)
+            if (-not $legacy -and -not $hasPreflight) { throw 'native target lacks --preflight' }
             $targetDir = Join-Path $src "target\deploy\$target"
-            Push-Location $wt
+            Push-Location -LiteralPath $wt
             try {
                 $metadata = Native cargo metadata --no-deps --format-version 1
                 if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
@@ -71,7 +87,7 @@ try {
                 $built = Join-Path $targetDir "release\$($bin.name).exe"
                 $dest = Join-Path $releaseDir "$($bin.name).exe"
                 if (Test-Path -LiteralPath $dest) {
-                    if ((Get-FileHash $built).Hash -ne (Get-FileHash $dest).Hash) {
+                    if ((File-Hash $built) -ne (File-Hash $dest)) {
                         # Keep the image referenced by any previous pointer available for rollback.
                         $releaseDir = Join-Path $data ("releases\$target-" + [Guid]::NewGuid())
                         New-Item -ItemType Directory -Path $releaseDir | Out-Null
@@ -84,9 +100,6 @@ try {
                 if (-not (Test-Path -LiteralPath $dest)) { Copy-Item -LiteralPath (Join-Path $targetDir "release\$($bin.name).exe") -Destination $dest }
             }
             $exe = Join-Path $releaseDir 'aglibot.exe'
-            $schemaSource = Join-Path $wt 'src\store\migrate.rs'
-            $legacy = -not (Test-Path -LiteralPath $schemaSource)
-            $hasPreflight = -not $legacy -and (Select-String -LiteralPath $schemaSource -Pattern '"--preflight"' -SimpleMatch -Quiet)
             Native git --no-pager diff --no-index --stat -- (Join-Path $wt 'config') (Join-Path $rt 'config')
         } finally {
             Native git -C $src worktree remove --force $wt | Out-Null
@@ -94,52 +107,78 @@ try {
 
         $maintenance = $exe
         if (-not $hasPreflight) {
-            $toolRoot = Split-Path $PSScriptRoot -Parent
+            $toolRoot = [IO.Path]::GetDirectoryName($PSScriptRoot)
             $toolsTarget = Join-Path $toolRoot 'target'
             Native cargo build --locked --offline --manifest-path (Join-Path $toolRoot 'Cargo.toml') --bin aglibot --target-dir $toolsTarget | Select-Object -Last 3
             if ($LASTEXITCODE -ne 0) { throw 'maintenance tool build failed' }
             $maintenance = Join-Path $toolsTarget 'debug\aglibot.exe'
         }
-        if ($legacy) { Invoke-Maintenance --legacy-check } else {
-            & $maintenance migrate-bson --preflight
-            if ($LASTEXITCODE -notin 0,3) { throw 'schema preflight failed' }
-        }
-        $release = [ordered]@{ commit = $target; exe = $exe; exe_sha256 = (Get-FileHash $exe).Hash.ToLower()
+        $release = [ordered]@{ commit = $target; exe = $exe; exe_sha256 = (File-Hash $exe)
             origin = 'manual'; at = (Get-Date).ToUniversalTime().ToString('o') }
         if ($split) {
             $release.stickers_web_exe = Join-Path $releaseDir 'stickers-web.exe'
-            $release.stickers_web_sha256 = (Get-FileHash $release.stickers_web_exe).Hash.ToLower()
+            $release.stickers_web_sha256 = (File-Hash $release.stickers_web_exe)
         }
         $checkpoint = Join-Path $backupRoot ([Guid]::NewGuid().ToString())
         New-Item -ItemType Directory -Path $checkpoint | Out-Null
         Copy-Item -LiteralPath $maintenance -Destination (Join-Path $checkpoint 'maintenance.exe')
-        if (Test-Path -LiteralPath $pointer) { Copy-Item -LiteralPath $pointer -Destination (Join-Path $checkpoint 'previous.json') }
+        $toolHash = File-Hash $maintenance
+        $maintenance = Join-Path $checkpoint 'maintenance.exe'
+        Assert-Hash $maintenance $toolHash
+        $previous = Join-Path $checkpoint 'previous.json'
+        $hadPrevious = [IO.File]::Exists($pointer)
+        $previousHash = if ($hadPrevious) {
+            Assert-Images (Read-Json $pointer)
+            Write-Durable $previous ([IO.File]::ReadAllBytes($pointer))
+            File-Hash $previous
+        }
         $candidate = Join-Path $checkpoint 'candidate.json'
-        [IO.File]::WriteAllText($candidate, ($release | ConvertTo-Json))
+        Write-Durable $candidate ([Text.Encoding]::UTF8.GetBytes(($release | ConvertTo-Json)))
+        $txn = [ordered]@{
+            id = [IO.Path]::GetFileName($checkpoint); checkpoint = $checkpoint; phase = 'prepared'
+            had_previous = $hadPrevious; previous_sha256 = $previousHash; candidate_sha256 = File-Hash $candidate
+            maintenance_sha256 = $toolHash
+        }
+        Write-Durable (Join-Path $checkpoint 'checkpoint.json') ([Text.Encoding]::UTF8.GetBytes(($txn | ConvertTo-Json)))
         "rollback checkpoint: $checkpoint"
-        $canRestore = $false
+        if ($legacy) { $null = Invoke-Maintenance 'preflight' @('--legacy-check') }
+        else { $null = Invoke-Maintenance 'preflight' @('--preflight') @(0,3) }
+        $env:AGLI_DEPLOY_TRANSACTION = $txn.id
+        Set-Phase 'prepared'
         try {
             Stop-ReleaseWriters
-            Invoke-Maintenance --backup (Join-Path $checkpoint 'database')
-            [IO.File]::WriteAllText((Join-Path $checkpoint 'complete'), '')
-            $canRestore = $true
-            if ($legacy) { Invoke-Maintenance --legacy-check } else {
-                & $maintenance migrate-bson --preflight
-                if ($LASTEXITCODE -eq 3) { Invoke-Maintenance --apply }
-                elseif ($LASTEXITCODE -ne 0) { throw 'offline preflight failed' }
-                Invoke-Maintenance --preflight
+            Set-Phase 'backup'
+            $null = Invoke-Maintenance 'backup' @('--backup',(Join-Path $checkpoint 'database'))
+            Write-Durable (Join-Path $checkpoint 'complete') ([byte[]]@())
+            Set-Phase 'migrating'
+            if ($legacy) { $null = Invoke-Maintenance 'offline-preflight' @('--legacy-check') }
+            else {
+                if ((Invoke-Maintenance 'offline-preflight' @('--preflight') @(0,3)) -eq 3) {
+                    $null = Invoke-Maintenance 'apply' @('--apply')
+                }
+                $null = Invoke-Maintenance 'verify' @('--preflight')
             }
+            Set-Phase 'switching'
+            Assert-Hash $candidate $txn.candidate_sha256
             Set-ReleasePointer $candidate
-            Start-ReleaseWriters
+            Set-Phase 'starting-page'
+            Start-PageReady
+            Set-Phase 'starting-bot'
+            Start-BotReady
+            Assert-Hash $pointer $txn.candidate_sha256
+            Confirm-Services
+            [IO.File]::Delete($marker)
         } catch {
             $failure = $_
-            if ($canRestore) { Restore-Checkpoint }
-            elseif (Test-Path -LiteralPath $pointer) { Stop-ReleaseWriters; Start-ReleaseWriters }
+            if ($txn.phase -eq 'bot-ready') { throw "$failure; inspect services or use -Rollback $checkpoint" }
+            try { Restore-Checkpoint } catch { throw "deployment failed: $failure | recovery failed: $_; use -Rollback $checkpoint" }
             throw $failure
         }
     } finally { Pop-Location }
 } finally {
     $env:AGLI_ROOT = $priorRoot
+    $env:AGLI_EXPECT_DATABASE = $priorExpected
+    $env:AGLI_DEPLOY_TRANSACTION = $priorTransaction
     $lock.Dispose()
 }
 exit 0

@@ -7,6 +7,32 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $exePath = (Resolve-Path -LiteralPath $Exe).Path
+# Probe the binary before it can see a runtime configuration or inherited Mongo settings.
+$empty = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))).FullName
+try {
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = $exePath
+    $info.Arguments = 'migrate-bson --help'
+    $info.WorkingDirectory = $empty
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    foreach ($key in @($info.EnvironmentVariables.Keys)) {
+        if ($key -like 'MONGO_*' -or $key -like 'AGLI_*') { $info.EnvironmentVariables.Remove($key) }
+    }
+    $info.EnvironmentVariables['AGLI_ROOT'] = $empty
+    $probe = [Diagnostics.Process]::Start($info)
+    try {
+        $errors = $probe.StandardError.ReadToEndAsync()
+        $help = $probe.StandardOutput.ReadToEnd()
+        $probe.WaitForExit()
+        $null = $errors.GetAwaiter().GetResult()
+        if ($probe.ExitCode -ne 0 -or -not ($help.Contains('--preflight') -and $help.Contains('--copy-to-empty') -and $help.Contains('rehearse-startup'))) {
+            throw 'unsupported rehearsal executable'
+        }
+    } finally { $probe.Dispose() }
+} finally { [IO.Directory]::Delete($empty) }
 $rt = (Resolve-Path -LiteralPath $Runtime).Path
 $copy = [IO.Path]::GetFullPath($Destination)
 if ((Test-Path -LiteralPath $copy) -or $copy.StartsWith($rt.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'destination must be new and outside the source runtime' }
@@ -29,13 +55,14 @@ function Run-Private([string[]]$Arguments, [int[]]$Allowed = @(0)) {
     if ($Arguments[0] -eq 'rehearse-startup' -and -not ($lines -match 'AGLI is up')) { throw 'readiness check failed' }
 }
 New-Item -ItemType Directory -Path $copy | Out-Null
-Push-Location $copy
+Push-Location -LiteralPath $copy
 try {
     $env:AGLI_ROOT = $rt
     $env:AGLI_EXPECT_DATABASE = $SourceDatabase
     $env:MONGO_DATABASE = $null
     $env:AGLI_LOG_FILE = $null
     $env:RUST_LOG = 'info'
+    Run-Private @('migrate-bson','--check-rehearsal-layout')
     $snap = Join-Path $copy 'database'
     Run-Private @('migrate-bson','--backup',$snap)
     foreach ($folder in 'config','mind','work') {

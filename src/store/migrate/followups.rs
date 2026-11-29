@@ -5,10 +5,11 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-fn header(line: &str) -> Option<(ThreadRef, &str)> {
+fn header(line: &str) -> Option<(ThreadRef, &str, chrono::NaiveDateTime)> {
     let rest = line.strip_prefix("- ")?;
     let (date, entry) = rest.split_once(" 补充（")?;
-    chrono::NaiveDateTime::parse_from_str(&format!("2000-{date}"), "%Y-%m-%d %H:%M").ok()?;
+    let date =
+        chrono::NaiveDateTime::parse_from_str(&format!("2000-{date}"), "%Y-%m-%d %H:%M").ok()?;
     let (origin, body) = entry.split_once("）：")?;
     let mut fields = origin.split(" / ");
     let platform = fields.next()?.to_owned();
@@ -24,7 +25,21 @@ fn header(line: &str) -> Option<(ThreadRef, &str)> {
             message_id: (msg != "无消息编号").then(|| msg.to_owned()),
         },
         body,
+        date,
     ))
+}
+
+fn followup_time(
+    date: chrono::NaiveDateTime,
+    created: chrono::DateTime<chrono::Utc>,
+) -> Option<chrono::DateTime<chrono::Utc>> {
+    use chrono::{Datelike, Local, TimeZone, Utc};
+    let year = created.with_timezone(&Local).year();
+    [year, year - 1, year + 1]
+        .into_iter()
+        .filter_map(|year| Local.from_local_datetime(&date.with_year(year)?).single())
+        .map(|ts| ts.with_timezone(&Utc))
+        .min_by_key(|ts| (*ts - created).num_seconds().unsigned_abs())
 }
 
 pub(crate) fn import_followups(
@@ -64,10 +79,11 @@ pub(crate) fn import_followups(
     receipts.sort_unstable();
     for pair in starts.windows(2) {
         let chunk = &text[pair[0]..pair[1]];
-        let (thread, body, consumed_round) = match header(chunk) {
-            Some((thread, body)) => (
+        let (thread, body, ts, consumed_round) = match header(chunk) {
+            Some((thread, body, date)) => (
                 thread,
                 body.trim_end_matches(['\r', '\n']),
+                followup_time(date, task.created).unwrap_or(task.updated),
                 receipts
                     .iter()
                     .find(|(_, end, _)| *end >= pair[1])
@@ -80,6 +96,7 @@ pub(crate) fn import_followups(
                     message_id: None,
                 },
                 chunk,
+                task.updated,
                 None,
             ),
         };
@@ -95,7 +112,7 @@ pub(crate) fn import_followups(
         }
         task.followups.push(TaskFollowup {
             seq,
-            ts: task.updated,
+            ts,
             body: body.into(),
             thread,
             consumed_round,

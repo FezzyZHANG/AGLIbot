@@ -58,9 +58,10 @@ async fn has_legacy_order_index(store: &MongoStore, name: &str) -> Result<bool> 
         .any(|name| name == "_order_1"))
 }
 
-const HELP: &str = "aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --backup DIR | --restore DIR | --copy-to-empty DIR]
+const HELP: &str = "aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --check-rehearsal-layout | --backup DIR | --restore DIR | --copy-to-empty DIR]
 --preflight is read-only: exit 0 ready, 3 migration needed, 1 error.
---legacy-check requires legacy or empty storage. --restore replaces the configured database from its matching backup; --copy-to-empty restores to an empty database. Stop all writers for backup, apply and restore.";
+--legacy-check requires legacy or empty storage. --restore replaces the configured database from its matching backup; --copy-to-empty restores to an empty database. Stop all writers for backup, apply and restore.
+--check-rehearsal-layout checks source directories before a copy. Use rehearse-startup on the copy.";
 
 pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<i32> {
     let args: Vec<_> = args.into_iter().collect();
@@ -77,7 +78,13 @@ pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<i32> {
             args.len() <= 1
                 && matches!(
                     mode,
-                    Some("--apply" | "--dry-run" | "--preflight" | "--legacy-check")
+                    Some(
+                        "--apply"
+                            | "--dry-run"
+                            | "--preflight"
+                            | "--legacy-check"
+                            | "--check-rehearsal-layout"
+                    )
                 )
         },
         "{HELP}"
@@ -86,8 +93,18 @@ pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<i32> {
         .map(PathBuf::from)
         .unwrap_or(std::env::current_dir()?);
     let cfg = Config::load(&root)?;
+    check_database(&cfg.runtime.mongo.database)?;
     if let Ok(expected) = std::env::var("AGLI_EXPECT_DATABASE") {
         ensure!(expected == cfg.runtime.mongo.database, "database mismatch");
+    }
+    if mode == Some("--check-rehearsal-layout") {
+        ensure!(
+            cfg.runtime.data_dir == Path::new("data")
+                && cfg.runtime.work_dir == Path::new("work")
+                && cfg.runtime.mind_dir == Path::new("mind"),
+            "unsupported rehearsal directory layout"
+        );
+        return Ok(0);
     }
     let store = MongoStore::connect(&cfg.runtime.mongo).await?;
     if archive {
@@ -134,25 +151,54 @@ pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<i32> {
     })
 }
 
-async fn review_items(store: &MongoStore) -> Result<Vec<ReviewItem>> {
+fn check_database(name: &str) -> Result<()> {
+    ensure!(
+        !["admin", "local", "config"].contains(&name),
+        "reserved database"
+    );
+    Ok(())
+}
+
+async fn review_items(store: &MongoStore) -> Result<(Vec<ReviewItem>, u64)> {
     let mut cursor = store.raw("reviews").find(doc! {}).await?;
-    let mut items = Vec::new();
+    let mut items = std::collections::BTreeMap::new();
+    let mut duplicates = 0;
     while cursor.advance().await? {
-        let doc = cursor.deserialize_current()?.to_document()?;
-        items.push(match doc.get_str("record") {
-            Ok(json) => serde_json::from_str(json)?,
-            Err(_) => super::mongo::decode_review(doc)?,
-        });
+        let mut doc = cursor.deserialize_current()?.to_document()?;
+        let (item, bytes): (ReviewItem, _) = match doc.get_str("record") {
+            Ok(json) => (serde_json::from_str(json)?, json.as_bytes().to_vec()),
+            Err(_) => {
+                doc.remove("_id");
+                let bytes = mongodb::bson::to_vec(&doc)?;
+                (super::mongo::decode_review(doc)?, bytes)
+            }
+        };
+        match items.entry(item.id) {
+            std::collections::btree_map::Entry::Occupied(old) => {
+                let (_, original) = old.get();
+                ensure!(original == &bytes, "conflicting review IDs");
+                duplicates += 1;
+            }
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert((item, bytes));
+            }
+        }
     }
-    items.sort_by_key(|r| r.id);
-    for pair in items.windows(2).filter(|r| r[0].id == r[1].id) {
-        ensure!(
-            review_doc(&pair[0])? == review_doc(&pair[1])?,
-            "conflicting review IDs"
-        );
-    }
-    items.dedup_by_key(|r| r.id);
-    Ok(items)
+    Ok((
+        items.into_values().map(|(item, _)| item).collect(),
+        duplicates,
+    ))
+}
+
+fn review_fields(item: &ReviewItem) -> impl serde::Serialize + PartialEq + '_ {
+    (
+        item.id,
+        item.ts.timestamp_millis(),
+        item.category,
+        item.status,
+        &item.payload,
+        &item.verdict,
+    )
 }
 
 // Compare the legacy source graph (including duplicate IDs) before and after conversion.
@@ -210,12 +256,15 @@ async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> R
         }
     );
     let mut needed = has_legacy_schema(store).await? || mind_state.is_some();
+    let mut physical = Vec::new();
     for &name in COLLECTIONS {
+        let total = store.collection(name).count_documents(doc! {}).await?;
+        physical.push((name, total));
         let count = convert_collection(store, name, false).await?;
         needed |= count > 0;
-        println!("{name}: {count} legacy document(s)");
+        println!("{name}: {count} legacy / {total} physical");
     }
-    let reviews = review_items(store).await?;
+    let (reviews, duplicates) = review_items(store).await?;
     let tasks = followups::plan(store, work, &reviews).await?;
     needed |= !tasks.is_empty();
     let names = store.db.list_collection_names().await?;
@@ -245,10 +294,7 @@ async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> R
     )?;
     receipt(
         "review_fields",
-        &reviews
-            .iter()
-            .map(|r| (r.id, r.category, r.status, &r.payload, &r.verdict))
-            .collect::<Vec<_>>(),
+        &reviews.iter().map(review_fields).collect::<Vec<_>>(),
     )?;
     receipt(
         "open_widen_ids",
@@ -276,6 +322,7 @@ async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> R
         for &name in COLLECTIONS {
             convert_collection(store, name, true).await?;
         }
+        let imports_state = mind_state.is_some();
         store
             .collection("_counters")
             .update_one(
@@ -311,14 +358,28 @@ async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> R
                 "task verification failed"
             );
         }
-        let after = review_items(store).await?;
+        let (after, remaining) = review_items(store).await?;
+        let removed_reviews = duplicates
+            .checked_sub(remaining)
+            .context("unexpected duplicate reviews")?;
+        for (name, before) in physical {
+            let removed = if name == "reviews" {
+                removed_reviews
+            } else {
+                0
+            };
+            let added = u64::from(name == "kv" && imports_state);
+            let count = store.collection(name).count_documents(doc! {}).await?;
+            ensure!(
+                count.checked_add(removed) == before.checked_add(added),
+                "physical document count changed in {name}"
+            );
+        }
         ensure!(
-            after.len() == reviews.len()
-                && reviews.iter().zip(after).all(|(a, b)| a.id == b.id
-                    && a.category == b.category
-                    && a.status == b.status
-                    && a.payload == b.payload
-                    && a.verdict == b.verdict),
+            reviews
+                .iter()
+                .map(review_fields)
+                .eq(after.iter().map(review_fields)),
             "review verification failed"
         );
         println!("BSON migration applied");
@@ -421,6 +482,42 @@ mod tests {
         assert!(!converted.contains_key("record"));
         assert!(!converted.contains_key("_order"));
         Ok(converted)
+    }
+
+    #[test]
+    fn review_receipts_compare_timestamps_at_millisecond_precision() {
+        let old = review().with_id(1);
+        let mut new = old.clone();
+        new.ts = super::super::truncate_ms(old.ts);
+        assert!(review_fields(&old) == review_fields(&new));
+        new.ts += chrono::Duration::milliseconds(1);
+        assert!(review_fields(&old) != review_fields(&new));
+    }
+
+    #[test]
+    fn followup_clock_uses_nearest_local_year_across_new_year() -> Result<()> {
+        use chrono::{Local, TimeZone, Utc};
+        for (created, date, expected) in [
+            ((2026, 12, 31), "01-01", (2027, 1, 1)),
+            ((2027, 1, 1), "12-31", (2026, 12, 31)),
+        ] {
+            let local = |(y, m, d)| {
+                Local
+                    .with_ymd_and_hms(y, m, d, 8, 10, 0)
+                    .unwrap()
+                    .with_timezone(&Utc)
+            };
+            let mut task: super::super::TaskRecord = serde_json::from_value(serde_json::json!({
+                "id":"x","title":"x","kind":"research","status":"done","requester":"x","created":local(created),"updated":time()
+            }))?;
+            import_followups(
+                &mut task,
+                &format!("- {date} 08:10 补充（qq / chat / 1）：x\n"),
+                &[],
+            )?;
+            assert_eq!(task.followups[0].ts, local(expected));
+        }
+        Ok(())
     }
 
     #[test]
@@ -551,6 +648,64 @@ mod tests {
         }
         super::super::snapshot::restore(&mongo, &backup, true).await?;
         assert!(migrate(&mongo, &root, &root, false).await?);
+        // These records differ only in source bytes lost during typed normalization.
+        let item = &old_reviews[0];
+        let mut duplicate = wrap("duplicate", item);
+        duplicate.insert("_order", 7_i64);
+        let json = duplicate.get_str("record")?.to_owned();
+        duplicate.insert("record", format!("{json} "));
+        mongo.collection("reviews").insert_one(duplicate).await?;
+        assert!(
+            migrate(&mongo, &root, &root, false)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("conflicting review IDs")
+        );
+        mongo
+            .collection("reviews")
+            .update_one(doc! {"_id":"duplicate"}, doc! {"$set":{"record": json}})
+            .await?;
+        migrate(&mongo, &root, &root, true).await?;
+        assert_eq!(
+            mongo.collection("reviews").count_documents(doc! {}).await?,
+            old_reviews.len() as u64
+        );
+
+        // Two physical media rows collapse to the same hash; post-conversion counting detects loss.
+        mongo
+            .collection("media")
+            .insert_many([wrap("one", &media()), wrap("two", &media())])
+            .await?;
+        assert!(
+            migrate(&mongo, &root, &root, true)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("physical document count")
+        );
+        mongo
+            .collection("media")
+            .create_index(
+                mongodb::IndexModel::builder()
+                    .keys(doc! {"fixture_key":1})
+                    .build(),
+            )
+            .await?;
+        mongo
+            .db
+            .run_command(
+                doc! {"collMod":"media","index":{"name":"fixture_key_1","prepareUnique":true}},
+            )
+            .await?;
+        let error = super::super::snapshot::backup(&mongo, &root.join("unsupported-index"))
+            .await
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("unrepresented listIndexes field")
+        );
         mongo.db.drop().await?;
         Ok(())
     }

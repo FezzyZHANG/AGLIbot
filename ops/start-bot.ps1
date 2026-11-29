@@ -6,6 +6,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $rt = (Resolve-Path -LiteralPath $Runtime).Path
+. (Join-Path $PSScriptRoot 'release-transaction.ps1')
+Assert-StartAllowed $rt
 $cfg = Get-Content -Encoding UTF8 -Raw -LiteralPath (Join-Path $rt 'runtime.json') | ConvertFrom-Json
 $current = Join-Path $rt 'data\logs\current.json'
 
@@ -15,7 +17,7 @@ if (-not $release.exe -or -not (Test-Path -LiteralPath $release.exe -PathType Le
     throw "release executable is missing: $($release.exe)"
 }
 $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $release.exe).Hash.ToLower()
-if ($sha -ne $release.exe_sha256) { throw "release executable changed since it was recorded: $($release.exe)" }
+if (-not $sha -or -not $release.exe_sha256 -or $sha -ne $release.exe_sha256) { throw "release executable changed since it was recorded: $($release.exe)" }
 
 if ($Restart -and (Test-Path -LiteralPath $current)) {
     $old = Get-Content -Encoding UTF8 -Raw -LiteralPath $current | ConvertFrom-Json
@@ -32,7 +34,7 @@ if ($Restart -and (Test-Path -LiteralPath $current)) {
     }
 }
 # The sticker page runs from the same exe, so tell the two apart by command line.
-if (Get-CimInstance Win32_Process -Filter "Name='aglibot.exe'" | Where-Object { $_.CommandLine -notlike '*stickers-web*' }) { throw 'AGLI is already running; stop the intended instance explicitly before another start.' }
+if (Get-CimInstance Win32_Process -Filter "Name='aglibot.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($rt.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -and $_.CommandLine -notmatch '\s+stickers-web(?:\s|$)' }) { throw 'AGLI is already running; stop the intended instance explicitly before another start.' }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $rt 'data\logs') | Out-Null
 $stamp = [Guid]::NewGuid().ToString('N')

@@ -28,12 +28,13 @@
 
 ### 发布与恢复
 
-1. 在使用运行时账户的干净 PowerShell 中运行 `ops/deploy.ps1 -Runtime $rt -Commit $sha`。确认运行时 `.env` 的 Mongo 地址和库名，进程、用户和系统环境中不得有指向其他库的覆盖值。停止手工任务、其他实例及访问同一库的外部写入者。脚本负责这个运行时中的 bot 与贴纸页。
+1. 在使用运行时账户的干净 PowerShell 中运行 `ops/deploy.ps1 -Runtime $rt -Commit $sha`。确认运行时 `.env` 的 Mongo 地址和唯一的 `MONGO_DATABASE` 定义。部署和回滚都会拒绝带有任意 `MONGO_*` 环境变量的调用进程，并将读出的库名作为 `AGLI_EXPECT_DATABASE` 传给每次维护调用。停止手工任务、其他实例及访问同一库的外部写入者。脚本负责这个运行时中的 bot 与贴纸页。
 2. 脚本锁定本运行时，在独立的临时 Git worktree 中离线构建目标提交的 Cargo 二进制，并保留旧映像。运行时配置差异只供核对。默认拒绝部署不包含当前提交的目标，指定 `-Force` 可选择其他提交。
-3. 候选 exe 先对目标运行时执行 `migrate-bson --preflight`。退出 0 表示无需迁移，3 表示需要迁移，1 表示参数、配置、数据或连接错误。无参数或 `--dry-run` 也只读，检查成功返回 0。旧提交缺少预检入口时，脚本从执行脚本的修复版 checkout 构建维护工具。590a346 使用只读的 `--legacy-check`，仅接受旧格式或空库。
-4. 停止两个写入进程，在 `data/deploy-backups/<GUID>/` 保存旧指针、维护工具和数据库检查点。备份包括空集合、索引及所有普通集合的 BSON，逐集合按 `_id` 排序计算计数和 SHA-256，再对磁盘文件和源库重算核对。遇到非默认集合选项或视图会中止。数据库账号需要列举、查询、建删集合和索引的权限。备份含私密原文，请保存在仅运行时账户和主人可读、空间充足的目录。
-5. 停写后再预检，需要时运行 `migrate-bson --apply`，校验 episode 来源关系、任务补充和旧审查，再要求预检返回 0。成功后原子切换指针，在本次启动的独立日志中等待 `AGLI is up`，并检查贴纸进程、监听端口和首页 HTTP 200。`-ReadyTimeoutSeconds` 默认 90 秒。
-6. 构建或在线预检失败时原实例继续运行。停写后备份失败时用旧指针重启。已有完整检查点时，迁移、启动或就绪检查失败会停止写入者、恢复数据库、复核集合摘要及索引、恢复旧指针并启动旧服务。首次部署缺少旧指针时恢复到无发布状态。机器断电、恢复失败或日后人工回退时，使用发布输出的检查点重新执行下列命令。
+3. 候选 exe 先对目标运行时执行 `migrate-bson --preflight`。退出 0 表示无需迁移，3 表示需要迁移，1 表示参数、配置、数据或连接错误。无参数或 `--dry-run` 也只读，检查成功返回 0。含原生 schema 代码但缺少预检协议的目标会被拒绝，包括裸 463363c。对 590a346 这类旧 schema 目标，脚本从修复版 checkout 构建维护工具，使用只读的 `--legacy-check`，仅接受旧格式或空库。
+4. 停写前，检查旧指针对应的 bot 和贴纸 exe 及其 SHA-256，校验后保存维护工具，持久化事务标记 `data/deploy-transaction.json`。然后停止两个写入进程，在 `data/deploy-backups/<GUID>/` 保存旧指针、维护工具和数据库检查点。备份包括空集合、索引及所有普通集合的 BSON，逐集合按 `_id` 排序计算计数和 SHA-256，再对磁盘文件和源库重算核对。遇到非默认集合选项、视图或不能由驱动索引模型往返保留的索引字段时中止。检查点的 `checkpoint.json` 显式记录部署前是否已有发布、前后指针摘要和维护工具摘要。完整备份通过校验后才写入 `complete`。集合清单、事务标记及完成标记均写透到磁盘。数据库账号需要列举、查询、建删集合和索引的权限。备份含私密原文，请保存在仅运行时账户和主人可读、空间充足的目录。
+5. 停写后再预检，需要时运行 `migrate-bson --apply`，校验 episode 来源关系、任务补充和旧审查，再要求预检返回 0。转换前后复核物理条数，允许插入旧心智状态以及合并源记录字节完全相同的重复审查。审查比对包含时间戳；BSON DateTime 只能保存毫秒，旧纳秒值截到毫秒后比较。成功后原子切换指针，先等贴纸页的监听者和 HTTP 200，再启动 bot 并等待本次启动日志中的 `AGLI is up`。`-ReadyTimeoutSeconds` 默认 90 秒。
+6. bot 就绪前出错时，备份尚未完成则重启旧服务，备份完整则恢复库和旧指针。bot 就绪后结束自动回滚窗口，复核当前指针、两个服务 PID 和映像，以及贴纸监听者。最终复核失败保留事务标记和现场，人工决定是否回滚。恢复也失败时同时报告原始和恢复错误。维护子进程的输出保存在检查点的 `maintenance.log`，控制台仅报告维护阶段和退出码。
+7. 活动标记会阻止新部署和单独启动。中断后使用该标记记录的检查点执行下面的命令。部署或回滚成功才移除标记。首次部署的检查点显式记录无旧指针，回滚会恢复到无发布状态。首轮旧检查点缺少 checkpoint.json，需核实旧发布材料后按原版手册恢复。
 
 ```powershell
 .\ops\deploy.ps1 -Runtime $rt -Rollback $checkpoint
@@ -57,10 +58,10 @@ if ($LASTEXITCODE -ne 0) { throw 'restore failed' }
 2. 在同一台机器执行下列命令，传入实际源库名校验运行时配置。
 
 ```powershell
-.\ops\rehearse-migration.ps1 -Runtime $rt -SourceDatabase $sourceDb -Destination $newPrivatePath -Exe (Resolve-Path .\target\debug\aglibot.exe)
+.\ops\rehearse-migration.ps1 -Runtime $rt -SourceDatabase $sourceDb -Destination $newPrivatePath -Exe (Resolve-Path -LiteralPath .\target\debug\aglibot.exe)
 ```
 
-3. 脚本备份源库，用 `--copy-to-empty` 恢复到随机的 `rehearsal_<GUID>` 库，复制配置、人设、工作目录和旧状态文件。副本使用独立的数据库名，关闭 QQ、去除聊天渠道凭据。逐项比对备份和恢复打印的集合 ID、计数和摘要。预检、迁移及二次预检输出的 `episode_graph`、`active_episode_ids`、`review_fields`、`open_widen_ids` 计数和摘要应一致。以本次副本为准核对 Open Widen 数和导入补充数。CLI 内部还逐项比较审查字段和落库任务。
+3. 脚本先用空运行时根和独立工作目录检查 exe 的帮助协议。读取实际配置后，要求数据、工作和人设目录分别为 `data`、`work` 和 `mind`。随后备份源库，用 `--copy-to-empty` 恢复到随机的 `rehearsal_<GUID>` 库，复制配置、人设、工作目录和旧状态文件。副本使用独立的数据库名，关闭 QQ、去除聊天渠道凭据。逐项比对备份和恢复打印的集合 ID、计数和摘要。预检、迁移及二次预检输出的 `episode_graph`、`active_episode_ids`、`review_fields`、`open_widen_ids` 计数和摘要应一致。以本次副本为准核对 Open Widen 数和导入补充数。CLI 内部还逐项比较审查字段和落库任务。
 4. `rehearse-startup` 在指定副本上打开存储并初始化模型、控制面、人物和任务看板。它跳过聊天渠道连接、Telegram 错误报告和后台工作，在就绪日志处退出。脚本内部核对日志，仅回显计数、摘要和 ID。成功时最后一行是副本库 ID。彩排目录含配置凭据、备份和私有文件，验收后由主人处置。
 
 ### 单独启动
@@ -69,7 +70,7 @@ if ($LASTEXITCODE -ne 0) { throw 'restore failed' }
 
 ## 表情包页面
 
-`ops/start-stickers-web.ps1 -Runtime <根> [-Port 8790] [-Restart]` 按指针选择独立 exe 或旧版子命令，监听所有网卡，只接受本机和局域网（私有地址）的连接，没有登录：同一局域网里的任何人都能查看、修改和删除。局域网访问还需要放行防火墙的这个端口。pid 记在 `<根>/data/logs/stickers-web.json`。它是单独的进程，没有窗口，bot 重启时页面照常可用；`deploy.ps1` 重启 bot 后会一起重启它，机器重启后要手动再跑一次这个脚本。
+`ops/start-stickers-web.ps1 -Runtime <根> [-Port 8790] [-Restart]` 按指针选择独立 exe 或旧版子命令，监听所有网卡，只接受本机和局域网（私有地址）的连接，没有登录：同一局域网里的任何人都能查看、修改和删除。局域网访问还需要放行防火墙的这个端口。pid 记在 `<根>/data/logs/stickers-web.json`。它是单独的进程，没有窗口，bot 重启时页面照常可用；`deploy.ps1` 先重启并验收贴纸页，再启动 bot，机器重启后要手动再跑一次这个脚本。
 
 提示词改了以后，可以在设好 `AGLI_ROOT` 的情况下运行 `aglibot stickers-recaption`，按当前提示词重新描述所有使用中的表情包。它同时跑 10 个描述调用，只改描述类文字，不改状态和范围，并会覆盖页面上手改过的描述。中断后加 `--skip <上次的输出文件>` 可以跳过已完成的。
 

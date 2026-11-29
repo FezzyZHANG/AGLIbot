@@ -7,6 +7,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $rt = (Resolve-Path -LiteralPath $Runtime).Path
+. (Join-Path $PSScriptRoot 'release-transaction.ps1')
+Assert-StartAllowed $rt
 $current = Join-Path $rt 'data\logs\stickers-web.json'
 
 $running = $null
@@ -35,7 +37,7 @@ if (-not ($release.PSObject.Properties.Name -contains 'stickers_web_exe')) {
     $pageArgs = ' stickers-web'
 }
 if (-not $pageExe -or -not (Test-Path -LiteralPath $pageExe -PathType Leaf)) { throw 'missing sticker executable' }
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $pageExe).Hash -ne $expectedHash) { throw 'sticker executable hash mismatch' }
+Assert-Hash $pageExe $expectedHash
 $pageName = [IO.Path]::GetFileName($pageExe)
 New-Item -ItemType Directory -Force -Path (Join-Path $rt 'data\logs') | Out-Null
 if ($running) {

@@ -1,6 +1,302 @@
 # 发布迁移字面量清单
 
-本清单以 c4c4c9d 为基线。表中行号对应本分支交付源码。相同用途的值共用解释，末节按文件列出实际出现位置，包括改动行沿用的名称、格式串、测试数据和错误文案。
+本清单以 c4c4c9d 为基线。首轮逐行表对应 26acd5a；本次修订按下表函数定位。相同用途的值共用解释，末节按文件列出实际出现位置，包括改动行沿用的名称、格式串、测试数据和错误文案。
+
+## 独立评审修订
+
+下表的函数名可在当前源码中直接定位。文末逐行索引保留首轮提交 `26acd5a` 的行号。
+
+| 位置 | 行为值 | 用途及固定原因 |
+|---|---|---|
+| deploy.ps1、release-transaction.ps1、两个启动脚本 | `data/deploy-transaction.json`、`checkpoint.json`、`maintenance.log`、`AGLI_DEPLOY_TRANSACTION` | 活动事务、持久化回滚资料、维护命令私有日志及启动通行值。均属于运维脚本之间的协议。 |
+| deploy.ps1、Set-Phase、Restore-Checkpoint | `id`、`checkpoint`、`phase`、`had_previous`、`previous_sha256`、`candidate_sha256`、`maintenance_sha256` | 事务 ID 使用检查点 GUID，前一次无发布时旧摘要为 null。实际回滚依据明确记录的布尔字段。 |
+| 同上 | `prepared`、`backup`、`migrating`、`switching`、`starting-page`、`starting-bot`、`bot-ready`、`restoring`、`restarting-old`、`manual-rollback` | 持久化阶段和人工回滚入口状态。备份完成标记缺失时只有已知尚未改库的阶段能按原库重新启动。bot-ready 之后由主人决定恢复。 |
+| Invoke-Maintenance、Expected-Database | `preflight`、`offline-preflight`、`backup`、`apply`、`verify`、`restore`、`$phase $code`、`MONGO_*`、`MONGO_DATABASE`、`AGLI_EXPECT_DATABASE` | 日志阶段和退出回执。读运行时 .env 唯一的库名，支持 export、引号和行尾注释，传给全部维护调用。 |
+| Write-Durable、snapshot.rs 中的 write_synced | `4096`、`$temp.previous`、`complete`、`manifest.bson`、`manifest.sha256` | 4096 为文件流缓冲区字节数；写透和 Flush(true) 或 sync_all 承担当盘持久化。替换使用同目录临时文件与临时旧副本。 |
+| rehearse-migration.ps1、migrate.rs | `migrate-bson --help`、`--preflight`、`--copy-to-empty`、`rehearse-startup`、`--check-rehearsal-layout`、`AGLI_*`、`MONGO_*`、`data`、`work`、`mind` | 空根能力检查屏蔽继承的运行时与数据库环境。布局命令使用应用配置解析器，在连接前检查三个目录。 |
+| migrate.rs、snapshot.rs、followups.rs | `admin`、`local`、`config`、`listIndexes`、`_id`、`record`、`reviews`、`kv`、`{name}: {count} legacy / {total} physical`、`ts`、本年及年份 ±1 | Mongo 系统库禁用，索引命令使用驱动游标。旧审查逐字节比较 record 的源 JSON，原生记录比较去掉物理键的 BSON。审查回执的时间单位为毫秒。月份识别采用本地时间，取与任务创建时间最接近的有效候选年。 |
+| ops/tests/release-review.ps1、tests/migration_cli.rs、Rust 的测试模块 | 仅测试。基线 `26acd5a`，临时前缀 `rr-` 和八位 GUID，`fixture.exe`、`PROBE_TRACE`、`PROBE_CASE`、`MONGO_FIXTURE`、`fixture`、`alternate`、`invalid`、`unused`、`fixture-private-error`、PID 31/32/41/42、端口 8888、退出码 7/8/9、`fixture_key_1`、`prepareUnique`、跨年样本 2026/2027 | 全部用于故障注入、观测探针或确定性的断言。场景名及结果在[复审报告](release-review-followup.md)中。 |
+
+### 完整 HELP 文本
+
+```text
+aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --check-rehearsal-layout | --backup DIR | --restore DIR | --copy-to-empty DIR]
+--preflight is read-only: exit 0 ready, 3 migration needed, 1 error.
+--legacy-check requires legacy or empty storage. --restore replaces the configured database from its matching backup; --copy-to-empty restores to an empty database. Stop all writers for backup, apply and restore.
+--check-rehearsal-layout checks source directories before a copy. Use rehearse-startup on the copy.
+```
+
+### 修订涉及的诊断文案
+
+下列字符串用于终止当前操作或指向人工恢复，由所属代码维护。变量在运行时替换。
+
+- `ops/deploy.ps1`　`unfinished deployment; use -Rollback $($active.checkpoint)`、`checkpoint transaction mismatch`、`native target lacks --preflight`、`$failure; inspect services or use -Rollback $checkpoint`、`deployment failed: $failure | recovery failed: $_; use -Rollback $checkpoint`。
+- `ops/release-transaction.ps1`　`missing SHA-256`、`SHA-256 mismatch: $path`、`deployment in progress; use deploy.ps1 -Rollback $($active.checkpoint)`、`remove process MONGO_* overrides before deployment`、`invalid runtime MONGO_DATABASE`、`expected one runtime MONGO_DATABASE`、`$phase failed ($code)`、`final service verification failed`、`missing had_previous in checkpoint`、`incomplete checkpoint`。
+- `ops/rehearse-migration.ps1`　`unsupported rehearsal executable`。
+- `ops/start-bot.ps1`　`release executable changed since it was recorded: $($release.exe)`、`AGLI is already running; stop the intended instance explicitly before another start.`。
+- `src/store/migrate.rs`、`src/store/snapshot.rs`　`reserved database`、`unsupported rehearsal directory layout`、`conflicting review IDs`、`unexpected duplicate reviews`、`physical document count changed in {name}`、`review verification failed`、`unrepresented listIndexes field`。
+
+## 相对 26acd5a 新增的源码字面值索引
+
+同一文件内的重复值在首次新增位置列出。运维值用途见前表；测试字符串、路径和故障码用于对应断言。命令行的完整帮助单列在上方。
+
+### ops/deploy.ps1
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 29 | <code>'deploy-transaction.json'</code> | 运维或存储协议 |
+| 31 | <code>$env:AGLI_EXPECT_DATABASE</code> | 运维或存储协议 |
+| 32 | <code>$env:AGLI_DEPLOY_TRANSACTION</code> | 运维或存储协议 |
+| 40 | <code>"unfinished deployment; use -Rollback $($active.checkpoint)"</code> | 运维或存储协议 |
+| 46 | <code>'checkpoint.json'</code> | 运维或存储协议 |
+| 48 | <code>'checkpoint transaction mismatch'</code> | 运维或存储协议 |
+| 49 | <code>'manual-rollback'</code> | 运维或存储协议 |
+| 70 | <code>'src\store\migrate.rs'</code> | 运维或存储协议 |
+| 72 | <code>'"--preflight"'</code> | 运维或存储协议 |
+| 73 | <code>'native target lacks --preflight'</code> | 运维或存储协议 |
+| 126 | <code>'maintenance.exe'</code> | 运维或存储协议 |
+| 128 | <code>'previous.json'</code> | 运维或存储协议 |
+| 138 | <code>'prepared'</code> | 运维或存储协议 |
+| 144 | <code>'preflight'</code> · <code>'--legacy-check'</code> | 运维或存储协议 |
+| 145 | <code>'--preflight'</code> · <code>3</code> | 运维或存储协议 |
+| 150 | <code>'backup'</code> | 运维或存储协议 |
+| 151 | <code>'--backup'</code> · <code>'database'</code> | 运维或存储协议 |
+| 152 | <code>'complete'</code> | 运维或存储协议 |
+| 153 | <code>'migrating'</code> | 运维或存储协议 |
+| 154 | <code>'offline-preflight'</code> | 运维或存储协议 |
+| 157 | <code>'apply'</code> · <code>'--apply'</code> | 运维或存储协议 |
+| 159 | <code>'verify'</code> | 运维或存储协议 |
+| 161 | <code>'switching'</code> | 运维或存储协议 |
+| 164 | <code>'starting-page'</code> | 运维或存储协议 |
+| 166 | <code>'starting-bot'</code> | 运维或存储协议 |
+| 173 | <code>'bot-ready'</code> · <code>"$failure; inspect services or use -Rollback $checkpoint"</code> | 运维或存储协议 |
+| 174 | <code>"deployment failed: $failure &#124; recovery failed: $_; use -Rollback $checkpoint"</code> | 运维或存储协议 |
+
+### ops/rehearse-migration.ps1
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 15 | <code>'migrate-bson --help'</code> | 运维或存储协议 |
+| 22 | <code>'MONGO_*'</code> · <code>'AGLI_*'</code> | 运维或存储协议 |
+| 32 | <code>'unsupported rehearsal executable'</code> | 运维或存储协议 |
+| 65 | <code>'--check-rehearsal-layout'</code> | 运维或存储协议 |
+
+### ops/release-transaction.ps1
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 63 | <code>'starting-bot'</code> · <code>'bot-ready'</code> | 运维或存储协议 |
+| 95 | <code>"$path.$([Guid]::NewGuid())"</code> | 运维或存储协议 |
+| 96 | <code>4096</code> | 运维或存储协议 |
+| 108 | <code>'missing SHA-256'</code> | 运维或存储协议 |
+| 113 | <code>"SHA-256 mismatch: $path"</code> | 运维或存储协议 |
+| 118 | <code>'stickers_web_exe'</code> | 运维或存储协议 |
+| 124 | <code>'data\deploy-transaction.json'</code> | 运维或存储协议 |
+| 127 | <code>$env:AGLI_DEPLOY_TRANSACTION</code> | 运维或存储协议 |
+| 128 | <code>"deployment in progress; use deploy.ps1 -Rollback $($active.checkpoint)"</code> | 运维或存储协议 |
+| 139 | <code>'MONGO_*'</code> · <code>'remove process MONGO_* overrides before deployment'</code> | 运维或存储协议 |
+| 140 | <code>'.env'</code> | 运维或存储协议 |
+| 141 | <code>'^\s*(?:export\s+)?MONGO_DATABASE\s*=\s*(?:"([^"$]+)"&#124;''([^'']+)''&#124;([^\s#$''"]+))\s*(?:#.*)?$'</code> | 运维或存储协议 |
+| 142 | <code>"$($Matches[1])$($Matches[2])$($Matches[3])"</code> | 运维或存储协议 |
+| 143 | <code>'^\s*(?:export\s+)?MONGO_DATABASE\s*='</code> · <code>'invalid runtime MONGO_DATABASE'</code> | 运维或存储协议 |
+| 145 | <code>'expected one runtime MONGO_DATABASE'</code> | 运维或存储协议 |
+| 150 | <code>'maintenance.log'</code> | 运维或存储协议 |
+| 153 | <code>2</code> | 运维或存储协议 |
+| 156 | <code>"$phase $code"</code> | 运维或存储协议 |
+| 157 | <code>"$phase failed ($code)"</code> | 运维或存储协议 |
+| 165 | <code>"ProcessId=$($bot.pid)"</code> | 运维或存储协议 |
+| 166 | <code>"ProcessId=$($page.pid)"</code> | 运维或存储协议 |
+| 171 | <code>'final service verification failed'</code> | 运维或存储协议 |
+| 177 | <code>'missing had_previous in checkpoint'</code> | 运维或存储协议 |
+| 183 | <code>'complete'</code> | 运维或存储协议 |
+| 184 | <code>'prepared'</code> · <code>'backup'</code> · <code>'restarting-old'</code> · <code>'incomplete checkpoint'</code> | 运维或存储协议 |
+| 185 | <code>'restoring'</code> | 运维或存储协议 |
+| 187 | <code>'restore'</code> · <code>'--restore'</code> | 运维或存储协议 |
+
+### ops/start-bot.ps1
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 9 | <code>'release-transaction.ps1'</code> | 运维或存储协议 |
+| 37 | <code>'\'</code> · <code>'\s+stickers-web(?:\s&#124;$)'</code> | 运维或存储协议 |
+
+### ops/start-stickers-web.ps1
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 10 | <code>'release-transaction.ps1'</code> | 运维或存储协议 |
+
+### src/store/migrate.rs
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 86 | <code>"--check-rehearsal-layout"</code> | 运维或存储协议 |
+| 102 | <code>"data"</code> | 运维或存储协议 |
+| 103 | <code>"work"</code> | 运维或存储协议 |
+| 104 | <code>"mind"</code> | 运维或存储协议 |
+| 105 | <code>"unsupported rehearsal directory layout"</code> | 运维或存储协议 |
+| 156 | <code>"admin"</code> · <code>"local"</code> · <code>"config"</code> | 运维或存储协议 |
+| 157 | <code>"reserved database"</code> | 运维或存储协议 |
+| 265 | <code>"{name}: {count} legacy / {total} physical"</code> | 运维或存储协议 |
+| 364 | <code>"unexpected duplicate reviews"</code> | 运维或存储协议 |
+| 375 | <code>"physical document count changed in {name}"</code> | 运维或存储协议 |
+| 501 | <code>2026</code> · <code>12</code> · <code>31</code> · <code>"01-01"</code> · <code>2027</code> | 仅测试 |
+| 502 | <code>"12-31"</code> | 仅测试 |
+| 506 | <code>8</code> · <code>10</code> | 仅测试 |
+| 511 | <code>"x"</code> | 仅测试 |
+| 515 | <code>"- {date} 08:10 补充（qq / chat / 1）：x\n"</code> | 仅测试 |
+| 653 | <code>"duplicate"</code> | 仅测试 |
+| 654 | <code>7_i64</code> | 仅测试 |
+| 656 | <code>"{json} "</code> | 仅测试 |
+| 667 | <code>"$set"</code> | 仅测试 |
+| 678 | <code>"one"</code> · <code>"two"</code> | 仅测试 |
+| 685 | <code>"physical document count"</code> | 仅测试 |
+| 691 | <code>"fixture_key"</code> | 仅测试 |
+| 698 | <code>"collMod"</code> · <code>"index"</code> · <code>"name"</code> · <code>"fixture_key_1"</code> · <code>"prepareUnique"</code> | 仅测试 |
+| 701 | <code>"unsupported-index"</code> | 仅测试 |
+| 707 | <code>"unrepresented listIndexes field"</code> | 仅测试 |
+
+### src/store/snapshot.rs
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 61 | <code>"unrepresented listIndexes field"</code> | 运维或存储协议 |
+| 85 | <code>"listIndexes"</code> | 运维或存储协议 |
+| 217 | <code>"v"</code> · <code>2</code> · <code>"key"</code> · <code>"name"</code> · <code>"n_1"</code> | 仅测试 |
+| 219 | <code>"prepareUnique"</code> | 仅测试 |
+
+### ops/tests/release-review.ps1
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 4 | <code>'..\..'</code> | 仅测试 |
+| 11 | <code>"target\rr-"</code> · <code>0</code> · <code>8</code> | 仅测试 |
+| 17 | <code>"AGLI_ROOT"</code> | 仅测试 |
+| 18 | <code>1</code> | 仅测试 |
+| 19 | <code>"PROBE_TRACE"</code> · <code>" "</code> · <code>"AGLI_EXPECT_DATABASE"</code> | 仅测试 |
+| 20 | <code>"--help"</code> | 仅测试 |
+| 21 | <code>"PROBE_CASE"</code> · <code>"wrong-exe"</code> | 仅测试 |
+| 22 | <code>"--preflight --copy-to-empty rehearse-startup"</code> | 仅测试 |
+| 24 | <code>"--check-rehearsal-layout"</code> | 仅测试 |
+| 26 | <code>"--preflight"</code> · <code>"double-failure"</code> · <code>3</code> | 仅测试 |
+| 27 | <code>"--apply"</code> | 仅测试 |
+| 28 | <code>"--restore"</code> · <code>9</code> | 仅测试 |
+| 29 | <code>"stderr"</code> · <code>"fixture-private-error"</code> · <code>7</code> | 仅测试 |
+| 34 | <code>'fixture.exe'</code> | 仅测试 |
+| 35 | <code>'deploy.ps1'</code> · <code>'release-transaction.ps1'</code> · <code>'start-bot.ps1'</code> · <code>'start-stickers-web.ps1'</code> · <code>'rehearse-migration.ps1'</code> | 仅测试 |
+| 36 | <code>'before'</code> · <code>'after'</code> | 仅测试 |
+| 37 | <code>"$v\ops"</code> | 仅测试 |
+| 42 | <code>"26acd5a:ops/$name"</code> | 仅测试 |
+| 43 | <code>'missing baseline'</code> | 仅测试 |
+| 45 | <code>"ops\$name"</code> | 仅测试 |
+| 48 | <code>'marker'</code> · <code>'start-bot'</code> · <code>'start-page'</code> · <code>'page-fails'</code> · <code>'final-fails'</code> · <code>'final-port'</code> · <code>'final-image'</code> · <code>'interrupted-backup'</code> · <code>'old-hash'</code> · <code>'previous-lost'</code> · <code>'ambient'</code> · <code>'pin'</code> · <code>'bare-native'</code> · <code>'custom-layout'</code> · <code>'other-bot'</code> · <code>'stderr'</code> · <code>'brackets'</code> · <code>'double-failure'</code> · <code>'wrong-exe'</code> · <code>'success'</code> | 仅测试 |
+| 53 | <code>"root [$v]"</code> · <code>"root $v"</code> | 仅测试 |
+| 54 | <code>"$scenario\$folder"</code> | 仅测试 |
+| 55 | <code>"$scenario-$v.log"</code> | 仅测试 |
+| 57 | <code>"$scenario-$v.err"</code> | 仅测试 |
+| 58 | <code>'-NoProfile'</code> · <code>'-ExecutionPolicy'</code> · <code>'Bypass'</code> · <code>'-File'</code> · <code>'-Case'</code> · <code>'-Suite'</code> · <code>'-Version'</code> · <code>'-Root'</code> | 仅测试 |
+| 60 | <code>"$scenario $v"</code> | 仅测试 |
+| 63 | <code>'fixture-private-error'</code> · <code>"stderr exposure mismatch: $v"</code> | 仅测试 |
+| 66 | <code>"PASS $scenario (26acd5a / working tree)"</code> | 仅测试 |
+| 68 | <code>"probe failures: $failures; see $Suite"</code> | 仅测试 |
+| 72 | <code>"$Version\ops"</code> | 仅测试 |
+| 74 | <code>'ops'</code> | 仅测试 |
+| 77 | <code>'data'</code> | 仅测试 |
+| 78 | <code>$env:TEMP</code> · <code>'temp'</code> | 仅测试 |
+| 79 | <code>$env:PROBE_TRACE</code> · <code>'trace'</code> | 仅测试 |
+| 80 | <code>$env:PROBE_CASE</code> | 仅测试 |
+| 81 | <code>'MONGO_*'</code> | 仅测试 |
+| 82 | <code>$env:AGLI_DEPLOY_TRANSACTION</code> | 仅测试 |
+| 83 | <code>$env:AGLI_EXPECT_DATABASE</code> | 仅测试 |
+| 84 | <code>$env:AGLI_ROOT</code> | 仅测试 |
+| 86 | <code>'source'</code> | 仅测试 |
+| 87 | <code>'runtime.json'</code> | 仅测试 |
+| 88 | <code>'.env'</code> · <code>'MONGO_DATABASE=fixture'</code> | 仅测试 |
+| 89 | <code>'config\runtime.yaml'</code> · <code>'data_dir: alternate'</code> | 仅测试 |
+| 91 | <code>'old\aglibot.exe'</code> | 仅测试 |
+| 96 | <code>'release.json'</code> | 仅测试 |
+| 97 | <code>'old'</code> | 仅测试 |
+| 98 | <code>'deploy-transaction.json'</code> | 仅测试 |
+| 100 | <code>'interrupted'</code> · <code>'fixture-checkpoint'</code> | 仅测试 |
+| 102 | <code>$env:MONGO_FIXTURE</code> · <code>'unexpected'</code> | 仅测试 |
+| 107 | <code>'rev-parse'</code> · <code>'target'</code> | 仅测试 |
+| 108 | <code>'add'</code> | 仅测试 |
+| 109 | <code>2</code> | 仅测试 |
+| 110 | <code>'"--preflight"'</code> | 仅测试 |
+| 111 | <code>'src\store\migrate.rs'</code> | 仅测试 |
+| 117 | <code>'metadata'</code> | 仅测试 |
+| 118 | <code>'{"packages":[{"targets":[{"name":"aglibot","kind":["bin"]},{"name":"stickers-web","kind":["bin"]}]}]}'</code> | 仅测试 |
+| 120 | <code>'--target-dir'</code> | 仅测试 |
+| 121 | <code>'release\aglibot.exe'</code> · <code>'release\stickers-web.exe'</code> · <code>'debug\aglibot.exe'</code> | 仅测试 |
+| 130 | <code>"Name='aglibot.exe'"</code> | 仅测试 |
+| 131 | <code>'unrelated\aglibot.exe'</code> · <code>'bot'</code> | 仅测试 |
+| 133 | <code>'^(ParentProcessId&#124;ProcessId)=(\d+)$'</code> | 仅测试 |
+| 135 | <code>31</code> · <code>32</code> · <code>41</code> · <code>42</code> | 仅测试 |
+| 136 | <code>'ProcessId=32'</code> | 仅测试 |
+| 139 | <code>'ProcessId=31'</code> · <code>'wrong.exe'</code> | 仅测试 |
+| 144 | <code>'fixture launcher reached'</code> | 仅测试 |
+| 147 | <code>'bot-ready'</code> | 仅测试 |
+| 150 | <code>200</code> | 仅测试 |
+| 155 | <code>'data\release.json'</code> | 仅测试 |
+| 157 | <code>'page'</code> | 仅测试 |
+| 158 | <code>"$role $($release.commit)"</code> | 仅测试 |
+| 159 | <code>'fixture page failure'</code> | 仅测试 |
+| 160 | <code>'ready.log'</code> | 仅测试 |
+| 161 | <code>'AGLI is up'</code> | 仅测试 |
+| 163 | <code>8888</code> | 仅测试 |
+| 164 | <code>'stickers-web.json'</code> · <code>'current.json'</code> | 仅测试 |
+| 165 | <code>"data\logs\$name"</code> | 仅测试 |
+| 172 | <code>"$Root-copy"</code> | 仅测试 |
+| 179 | <code>'deploy-backups'</code> | 仅测试 |
+| 180 | <code>'previous.json'</code> | 仅测试 |
+| 181 | <code>'complete'</code> | 仅测试 |
+| 183 | <code>'checkpoint.json'</code> | 仅测试 |
+| 184 | <code>'missing material evidence'</code> | 仅测试 |
+| 185 | <code>'backup'</code> | 仅测试 |
+| 200 | <code>'*unfinished deployment*'</code> · <code>'bot target'</code> | 仅测试 |
+| 201 | <code>'*-Rollback*'</code> | 仅测试 |
+| 202 | <code>'*already running*'</code> | 仅测试 |
+| 203 | <code>'*page failure*'</code> · <code>'bot old'</code> | 仅测试 |
+| 204 | <code>'--restore'</code> · <code>'*incomplete checkpoint*'</code> | 仅测试 |
+| 206 | <code>'*SHA-256 mismatch*'</code> | 仅测试 |
+| 208 | <code>'*MONGO_*'</code> · <code>'--apply'</code> | 仅测试 |
+| 209 | <code>'--preflight fixture '</code> | 仅测试 |
+| 210 | <code>'*native target lacks*'</code> | 仅测试 |
+| 211 | <code>'--check-rehearsal-layout'</code> · <code>'--backup'</code> | 仅测试 |
+| 212 | <code>'*unsupported rehearsal*'</code> · <code>"--backup fixture $Root"</code> | 仅测试 |
+| 216 | <code>'*preflight failed (7)*'</code> · <code>'maintenance.log'</code> | 仅测试 |
+| 220 | <code>'*apply failed (8)*restore failed (9)*'</code> · <code>'*(9)*'</code> · <code>'*(8)*'</code> | 仅测试 |
+| 221 | <code>'page target'</code> | 仅测试 |
+| 223 | <code>"unexpected $Version $Case outcome [$errorText] trace [$trace]"</code> | 仅测试 |
+
+### tests/migration_cli.rs
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 7 | <code>"CARGO_BIN_EXE_aglibot"</code> | 仅测试 |
+| 8 | <code>"migrate-bson"</code> · <code>"--help"</code> | 仅测试 |
+| 9 | <code>"AGLI_ROOT"</code> | 仅测试 |
+| 15 | <code>"--preflight"</code> · <code>"--copy-to-empty"</code> · <code>"rehearse-startup"</code> | 仅测试 |
+| 22 | <code>"admin"</code> · <code>"config"</code> · <code>"local"</code> | 仅测试 |
+| 24 | <code>"--apply"</code> | 仅测试 |
+| 26 | <code>"--dry-run"</code> | 仅测试 |
+| 27 | <code>"--legacy-check"</code> | 仅测试 |
+| 28 | <code>"--backup"</code> | 仅测试 |
+| 29 | <code>"--restore"</code> | 仅测试 |
+| 31 | <code>"--check-rehearsal-layout"</code> | 仅测试 |
+| 35 | <code>"CARGO_MANIFEST_DIR"</code> | 仅测试 |
+| 36 | <code>"MONGO_DATABASE"</code> | 仅测试 |
+| 37 | <code>"MONGO_URL"</code> · <code>"invalid"</code> | 仅测试 |
+| 39 | <code>"unused"</code> | 仅测试 |
+| 43 | <code>"reserved database"</code> | 仅测试 |
+| 60 | <code>"runtime.yaml"</code> | 仅测试 |
+| 62 | <code>"data_dir"</code> · <code>"work_dir"</code> · <code>"mind_dir"</code> | 仅测试 |
+| 65 | <code>"alternate"</code> | 仅测试 |
+| 71 | <code>"fixture"</code> | 仅测试 |
+| 73 | <code>"AGLI_EXPECT_DATABASE"</code> | 仅测试 |
+| 80 | <code>"unsupported rehearsal directory layout"</code> | 仅测试 |
+
+## 首轮字面量清单
 
 | 值与位置 | 用途和归属 |
 |---|---|
