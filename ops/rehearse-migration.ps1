@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][string]$Exe
 )
 $ErrorActionPreference = 'Stop'
+if (Get-ChildItem Env: | Where-Object Name -like 'MONGO_*') { throw 'remove process MONGO_* overrides before rehearsal' }
 $exePath = (Resolve-Path -LiteralPath $Exe).Path
 # Probe the binary before it can see a runtime configuration or inherited Mongo settings.
 $empty = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))).FullName
@@ -25,9 +26,19 @@ try {
     $probe = [Diagnostics.Process]::Start($info)
     try {
         $errors = $probe.StandardError.ReadToEndAsync()
-        $help = $probe.StandardOutput.ReadToEnd()
-        $probe.WaitForExit()
-        $null = $errors.GetAwaiter().GetResult()
+        $output = $probe.StandardOutput.ReadToEndAsync()
+        $probeTimeoutMs = 10000
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        if (-not $probe.WaitForExit($probeTimeoutMs)) {
+            $probe.Kill()
+            $probe.WaitForExit()
+            throw 'rehearsal capability probe timed out'
+        }
+        $remaining = [int][Math]::Max(0, $probeTimeoutMs - $timer.ElapsedMilliseconds)
+        if (-not [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output,$errors),$remaining)) {
+            throw 'rehearsal capability probe timed out'
+        }
+        $help = $output.GetAwaiter().GetResult()
         if ($probe.ExitCode -ne 0 -or -not ($help.Contains('--preflight') -and $help.Contains('--copy-to-empty') -and $help.Contains('rehearse-startup'))) {
             throw 'unsupported rehearsal executable'
         }

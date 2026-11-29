@@ -19,6 +19,10 @@ class Fixture {
     File.AppendAllText(Environment.GetEnvironmentVariable("PROBE_TRACE"), mode+" "+Environment.GetEnvironmentVariable("AGLI_EXPECT_DATABASE")+" "+root+Environment.NewLine);
     if(mode=="--help") {
         if(Environment.GetEnvironmentVariable("PROBE_CASE")=="wrong-exe") return 1;
+        if(Environment.GetEnvironmentVariable("PROBE_CASE")=="slow-help") {
+            File.WriteAllText(Environment.GetEnvironmentVariable("PROBE_TRACE")+".pid",System.Diagnostics.Process.GetCurrentProcess().Id.ToString());
+            System.Threading.Thread.Sleep(14000);
+        }
         Console.WriteLine("--preflight --copy-to-empty rehearse-startup"); return 0;
     }
     if(mode=="--check-rehearsal-layout") return 1;
@@ -33,23 +37,26 @@ class Fixture {
 '@
     Add-Type -TypeDefinition $source -OutputAssembly (Join-Path $Suite 'fixture.exe') -OutputType ConsoleApplication
     $scripts = 'deploy.ps1','release-transaction.ps1','start-bot.ps1','start-stickers-web.ps1','rehearse-migration.ps1'
-    foreach ($v in 'before','after') {
+    foreach ($v in 'before','reviewed','after') {
         $dir = Join-Path $Suite "$v\ops"
         [void][IO.Directory]::CreateDirectory($dir)
         foreach ($name in $scripts) {
             $dst = Join-Path $dir $name
-            if ($v -eq 'before') {
-                $lines = & git -C $repo show "26acd5a:ops/$name"
+            if ($v -ne 'after') {
+                $baseline = if ($v -eq 'before') {'26acd5a'} else {'9edac8d'}
+                $lines = & git -C $repo show "$($baseline):ops/$name"
                 if ($LASTEXITCODE) { throw 'missing baseline' }
                 Put $dst ($lines -join [Environment]::NewLine)
             } else { [IO.File]::Copy((Join-Path $repo "ops\$name"), $dst) }
         }
     }
     $cases = 'marker','start-bot','start-page','page-fails','final-fails','final-port','final-image','final-replaced','interrupted-backup','old-hash','previous-lost','ambient','pin','bare-native','custom-layout','other-bot','stderr','brackets','double-failure','wrong-exe','success'
+    $lastRound = 'receipt-write','exit-during-http','replace-denied','rehearsal-env','slow-help','checkout-tool'
     $failures = @()
-    foreach ($scenario in $cases) {
+    foreach ($scenario in ($cases + $lastRound)) {
         $passed = $true
-        foreach ($v in 'before','after') {
+        $prior = if ($scenario -in $lastRound) {'reviewed'} else {'before'}
+        foreach ($v in $prior,'after') {
             $folder = if ($scenario -eq 'brackets') { "root [$v]" } else { "root $v" }
             $rt = Join-Path $Suite "$scenario\$folder"
             $out = Join-Path $Suite "$scenario-$v.log"
@@ -63,7 +70,7 @@ class Fixture {
                 if ($console.Contains('fixture-private-error') -ne ($v -eq 'before')) { throw "stderr exposure mismatch: $v" }
             }
         }
-        if ($passed) { "PASS $scenario (26acd5a / working tree)" }
+        if ($passed) { "PASS $scenario ($prior / working tree)" }
     }
     if ($failures) { throw "probe failures: $failures; see $Suite" }
     return
@@ -88,6 +95,7 @@ Put (Join-Path $Root 'runtime.json') (@{source=$src}|ConvertTo-Json)
 Put (Join-Path $Root '.env') 'MONGO_DATABASE=fixture'
 Put (Join-Path $Root 'config\runtime.yaml') 'data_dir: alternate'
 Put $env:PROBE_TRACE ''
+if ($Case -eq 'rehearsal-env') { $env:MONGO_URL = 'fixture-invalid-url' }
 $old = Join-Path $Root 'old\aglibot.exe'
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($old))
 [IO.File]::Copy($exe,$old)
@@ -101,6 +109,25 @@ if ($Case -in 'marker','start-bot','start-page') {
 }
 if ($Case -eq 'ambient') { $env:MONGO_FIXTURE = 'unexpected' }
 
+# Exercise an actual failed File.Replace by denying delete sharing for the first marker replacement.
+if ($Case -eq 'replace-denied') {
+    $helper = Join-Path $local 'release-transaction.ps1'
+    $replace = '[IO.File]::Replace($temp, $path, "$temp.previous")'
+    $body = [IO.File]::ReadAllText($helper)
+    if (-not $body.Contains($replace)) { throw 'missing replacement call' }
+    $injected = @'
+if ($path -eq $markerPath -and -not $env:PROBE_DENIED) {
+    $env:PROBE_DENIED = '1'
+    $handle = [IO.File]::Open($path,'Open','Read','ReadWrite')
+    try { REPLACE_CALL } finally { $handle.Dispose() }
+} else { REPLACE_CALL }
+'@
+    Put $helper ($body.Replace($replace,$injected.Replace('REPLACE_CALL',$replace)))
+}
+function Final-Probe {
+    [IO.File]::Exists($markerPath) -and (ReadJson $markerPath).phase -in 'launching','bot-ready' -and
+        [IO.File]::ReadAllText($env:PROBE_TRACE).Contains('bot target')
+}
 function git {
     $argv = @($args | ForEach-Object { $_ })
     $global:LASTEXITCODE = 0
@@ -122,11 +149,19 @@ function cargo {
             $dest = Join-Path $targetDir $bin
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
             [IO.File]::Copy($exe,$dest,$true)
+            if ($Case -eq 'checkout-tool' -and $argv -contains '--manifest-path') {
+                $f = [IO.File]::OpenWrite($dest)
+                try { $f.Position=$f.Length; $f.WriteByte(0) } finally { $f.Dispose() }
+            }
         }
     }
 }
 function Get-CimInstance {
     param($ClassName,$Filter)
+    if ($Case -eq 'replace-denied' -and $Filter -eq "Name='cmd.exe'") {
+        [IO.File]::AppendAllText($env:PROBE_TRACE,"stop writers" + [Environment]::NewLine)
+    }
+    if ($Case -eq 'exit-during-http' -and $env:PROBE_BOT_EXITED -and $Filter -eq 'ProcessId=31') { return }
     if ($Filter -eq "Name='aglibot.exe'" -and $Case -eq 'other-bot') {
         return [pscustomobject]@{ExecutablePath=(Join-Path $Suite 'unrelated\aglibot.exe');CommandLine='bot'}
     }
@@ -136,7 +171,7 @@ function Get-CimInstance {
         if ($Case -eq 'final-fails' -and $Filter -eq 'ProcessId=32') { return }
         $release = ReadJson $pointerPath
         $page = $n -in 32,42,52
-        if ($Case -eq 'final-replaced' -and [IO.File]::Exists($markerPath) -and (ReadJson $markerPath).phase -eq 'bot-ready') {
+        if ($Case -in 'final-replaced','exit-during-http' -and (Final-Probe)) {
             if ($n -eq 32) { return }
             if ($n -in 42,52) { return [pscustomobject]@{ExecutablePath=$release.stickers_web_exe;ProcessId=52} }
         }
@@ -148,11 +183,12 @@ function Get-CimInstance {
 function Invoke-CimMethod { throw 'fixture launcher reached' }
 function New-CimInstance { @{} }
 function Get-NetTCPConnection {
-    if ($Case -eq 'final-port' -and [IO.File]::Exists($markerPath) -and (ReadJson $markerPath).phase -eq 'bot-ready') { return }
+    if ($Case -eq 'final-port' -and (Final-Probe)) { return }
     $true
 }
 function Invoke-WebRequest {
-    if ($Case -eq 'final-replaced' -and [IO.File]::Exists($markerPath) -and (ReadJson $markerPath).phase -eq 'bot-ready') {
+    if ($Case -in 'final-replaced','exit-during-http' -and (Final-Probe)) {
+        if ($Case -eq 'exit-during-http') { $env:PROBE_BOT_EXITED = '1' }
         [IO.File]::AppendAllText($env:PROBE_TRACE,"replacement HTTP" + [Environment]::NewLine)
     }
     @{StatusCode=200}
@@ -171,13 +207,18 @@ Put $log 'AGLI is up'
 $path = if ($page -and $release.stickers_web_exe) {$release.stickers_web_exe} else {$release.exe}
 $rec = @{pid=$(if($page){32}else{31}); launcher_pid=$(if($page){42}else{41});exe=$path;out=$log;port=8888}
 $name = if ($page) {'stickers-web.json'} else {'current.json'}
-Put (Join-Path $Runtime "data\logs\$name") ($rec | ConvertTo-Json)
+$file = Join-Path $Runtime "data\logs\$name"
+if ($page -and $release.commit -eq 'target' -and $env:PROBE_CASE -eq 'receipt-write') {
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+    $handle = [IO.File]::Open($file,'OpenOrCreate','Write','None')
+    try { Put $file ($rec | ConvertTo-Json) } finally { $handle.Dispose() }
+} else { Put $file ($rec | ConvertTo-Json) }
 '@
     foreach ($f in 'start-bot.ps1','start-stickers-web.ps1') { Put (Join-Path $local $f) $stub }
 }
 $errorText = ''
 try {
-    if ($Case -in 'custom-layout','wrong-exe') {
+    if ($Case -in 'custom-layout','wrong-exe','rehearsal-env','slow-help') {
         & (Join-Path $local 'rehearse-migration.ps1') -Runtime $Root -Destination "$Root-copy" -SourceDatabase fixture -Exe $exe
     } elseif ($Case -in 'start-bot','start-page','other-bot') {
         $entry = if ($Case -eq 'start-page') {'start-stickers-web.ps1'} else {'start-bot.ps1'}
@@ -209,7 +250,25 @@ $ok = switch ($Case) {
     'marker' { if ($fixed) {$errorText -like '*unfinished deployment*' -and -not $trace} else {$trace -match 'bot target'} }
     {$_ -in 'start-bot','start-page'} { if($fixed){$errorText -like '*-Rollback*'}else{$errorText -eq 'fixture launcher reached'} }
     'other-bot' { if($fixed){$errorText -eq 'fixture launcher reached'}else{$errorText -like '*already running*'} }
-    'page-fails' { $errorText -like '*page failure*' -and ($trace.Contains('bot target') -ne $fixed) -and $trace.Contains('bot old') }
+    'page-fails' { $errorText -like '*page failure*' -and ($trace.Contains('bot target') -ne $fixed) -and ($trace.Contains('bot old') -ne $fixed) }
+    'receipt-write' {
+        if ($fixed) { $errorText -like '*-Rollback*discards database writes*' -and (ReadJson $markerPath).phase -eq 'launching' -and
+            (ReadJson $pointerPath).commit -eq 'target' -and -not $trace.Contains('--restore') -and -not $trace.Contains('bot old') }
+        else { $trace.Contains('--restore') -and (ReadJson $pointerPath).commit -eq 'old' -and $trace.Contains('bot old') }
+    }
+    'exit-during-http' { $trace.Contains('replacement HTTP') -and $(if ($fixed) { $errorText -like '*-Rollback*discards database writes*' -and [IO.File]::Exists($markerPath) -and -not $trace.Contains('--restore') } else { -not $errorText }) }
+    'replace-denied' { $env:PROBE_DENIED -and $errorText -and ($trace.Contains('stop writers') -ne $fixed) -and (ReadJson $pointerPath).commit -eq 'old' }
+    'rehearsal-env' { if ($fixed) { $errorText -like '*MONGO_*' -and -not $trace -and -not [IO.Directory]::Exists("$Root-copy") } else { [IO.Directory]::Exists("$Root-copy") -and $trace.Contains('--check-rehearsal-layout') } }
+    'slow-help' {
+        $probePid = [int][IO.File]::ReadAllText("$env:PROBE_TRACE.pid")
+        -not (Get-Process -Id $probePid -ErrorAction SilentlyContinue) -and $(if ($fixed) { $errorText -like '*timed out*' -and -not [IO.Directory]::Exists("$Root-copy") } else { $trace.Contains('--check-rehearsal-layout') })
+    }
+    'checkout-tool' {
+        $cp = [IO.Directory]::GetDirectories((Join-Path $data 'deploy-backups'))[0]
+        $tool = (Get-FileHash -LiteralPath (Join-Path $cp 'maintenance.exe')).Hash
+        $targetHash = (Get-FileHash -LiteralPath (ReadJson $pointerPath).exe).Hash
+        -not $errorText -and (($targetHash -ne $tool) -eq $fixed)
+    }
     'interrupted-backup' { if ($fixed) {-not $errorText -and -not [IO.File]::Exists($markerPath) -and $trace.Contains('bot old') -and -not $trace.Contains('--restore')} else {$errorText -like '*incomplete checkpoint*'} }
     {$_ -in 'final-fails','final-port','final-image'} { if($fixed){$errorText -like '*-Rollback*' -and [IO.File]::Exists($markerPath) -and -not $trace.Contains('--restore')}else{-not $errorText} }
     'final-replaced' { -not $errorText -and ($trace.Contains('replacement HTTP') -eq $fixed) -and (((ReadJson (Join-Path $data 'logs\stickers-web.json')).pid -eq 52) -eq $fixed) }

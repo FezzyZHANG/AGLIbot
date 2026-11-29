@@ -159,46 +159,26 @@ fn check_database(name: &str) -> Result<()> {
     Ok(())
 }
 
-async fn review_items(store: &MongoStore) -> Result<(Vec<ReviewItem>, u64)> {
+async fn review_items(store: &MongoStore) -> Result<Vec<ReviewItem>> {
     let mut cursor = store.raw("reviews").find(doc! {}).await?;
     let mut items = std::collections::BTreeMap::new();
-    let mut duplicates = 0;
     while cursor.advance().await? {
-        let mut doc = cursor.deserialize_current()?.to_document()?;
-        let (item, bytes): (ReviewItem, _) = match doc.get_str("record") {
-            Ok(json) => (serde_json::from_str(json)?, json.as_bytes().to_vec()),
-            Err(_) => {
-                doc.remove("_id");
-                let bytes = mongodb::bson::to_vec(&doc)?;
-                (super::mongo::decode_review(doc)?, bytes)
-            }
+        let doc = cursor.deserialize_current()?.to_document()?;
+        let item: ReviewItem = match doc.get_str("record") {
+            Ok(json) => serde_json::from_str(json)?,
+            Err(_) => super::mongo::decode_review(doc)?,
         };
-        match items.entry(item.id) {
-            std::collections::btree_map::Entry::Occupied(old) => {
-                let (_, original) = old.get();
-                ensure!(original == &bytes, "conflicting review IDs");
-                duplicates += 1;
-            }
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert((item, bytes));
-            }
-        }
+        ensure!(
+            items.insert(item.id, review_fields(item)).is_none(),
+            "duplicate review ID"
+        );
     }
-    Ok((
-        items.into_values().map(|(item, _)| item).collect(),
-        duplicates,
-    ))
+    Ok(items.into_values().collect())
 }
 
-fn review_fields(item: &ReviewItem) -> impl serde::Serialize + PartialEq + '_ {
-    (
-        item.id,
-        item.ts.timestamp_millis(),
-        item.category,
-        item.status,
-        &item.payload,
-        &item.verdict,
-    )
+fn review_fields(mut item: ReviewItem) -> ReviewItem {
+    item.ts = super::truncate_ms(item.ts);
+    item
 }
 
 // Compare the legacy source graph (including duplicate IDs) before and after conversion.
@@ -264,7 +244,7 @@ async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> R
         needed |= count > 0;
         println!("{name}: {count} legacy / {total} physical");
     }
-    let (reviews, duplicates) = review_items(store).await?;
+    let reviews = review_items(store).await?;
     let tasks = followups::plan(store, work, &reviews).await?;
     needed |= !tasks.is_empty();
     let names = store.db.list_collection_names().await?;
@@ -292,10 +272,7 @@ async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> R
             .filter(|id| !archived.contains(id))
             .collect::<Vec<_>>(),
     )?;
-    receipt(
-        "review_fields",
-        &reviews.iter().map(review_fields).collect::<Vec<_>>(),
-    )?;
+    receipt("review_fields", &reviews)?;
     receipt(
         "open_widen_ids",
         &reviews
@@ -358,28 +335,16 @@ async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> R
                 "task verification failed"
             );
         }
-        let (after, remaining) = review_items(store).await?;
-        let removed_reviews = duplicates
-            .checked_sub(remaining)
-            .context("unexpected duplicate reviews")?;
         for (name, before) in physical {
-            let removed = if name == "reviews" {
-                removed_reviews
-            } else {
-                0
-            };
             let added = u64::from(name == "kv" && imports_state);
             let count = store.collection(name).count_documents(doc! {}).await?;
             ensure!(
-                count.checked_add(removed) == before.checked_add(added),
+                Some(count) == before.checked_add(added),
                 "physical document count changed in {name}"
             );
         }
         ensure!(
-            reviews
-                .iter()
-                .map(review_fields)
-                .eq(after.iter().map(review_fields)),
+            reviews == review_items(store).await?,
             "review verification failed"
         );
         println!("BSON migration applied");
@@ -486,12 +451,24 @@ mod tests {
 
     #[test]
     fn review_receipts_compare_timestamps_at_millisecond_precision() {
-        let old = review().with_id(1);
+        let mut old = review().with_id(1);
+        old.ts += chrono::Duration::nanoseconds(1);
         let mut new = old.clone();
         new.ts = super::super::truncate_ms(old.ts);
-        assert!(review_fields(&old) == review_fields(&new));
+        assert_eq!(review_fields(old.clone()), review_fields(new.clone()));
         new.ts += chrono::Duration::milliseconds(1);
-        assert!(review_fields(&old) != review_fields(&new));
+        assert_ne!(review_fields(old), review_fields(new));
+    }
+
+    #[test]
+    fn review_receipt_includes_every_serialized_field() {
+        let mut item = review().with_id(1);
+        item.notified = true;
+        item.urgent = true;
+        item.pushed = true;
+        let actual = serde_json::to_value(review_fields(item.clone())).unwrap();
+        item.ts = super::super::truncate_ms(item.ts);
+        assert_eq!(actual, serde_json::to_value(item).unwrap());
     }
 
     #[test]
@@ -648,29 +625,43 @@ mod tests {
         }
         super::super::snapshot::restore(&mongo, &backup, true).await?;
         assert!(migrate(&mongo, &root, &root, false).await?);
-        // These records differ only in source bytes lost during typed normalization.
+        // Every logical ID must represent exactly one physical document, including byte-identical copies.
         let item = &old_reviews[0];
         let mut duplicate = wrap("duplicate", item);
         duplicate.insert("_order", 7_i64);
-        let json = duplicate.get_str("record")?.to_owned();
-        duplicate.insert("record", format!("{json} "));
-        mongo.collection("reviews").insert_one(duplicate).await?;
-        assert!(
+        let reviews = mongo.collection("reviews");
+        reviews.insert_one(duplicate).await?;
+        for apply in [false, true] {
+            assert_eq!(
+                migrate(&mongo, &root, &root, apply)
+                    .await
+                    .unwrap_err()
+                    .to_string(),
+                "duplicate review ID"
+            );
+        }
+        assert_eq!(
+            reviews.count_documents(doc! {}).await?,
+            old_reviews.len() as u64 + 1
+        );
+        reviews.delete_one(doc! {"_id": "duplicate"}).await?;
+        migrate(&mongo, &root, &root, true).await?;
+        assert_eq!(
+            reviews.count_documents(doc! {}).await?,
+            old_reviews.len() as u64
+        );
+
+        let mut native_duplicate = review_doc(item)?;
+        native_duplicate.insert("_id", "duplicate");
+        reviews.insert_one(native_duplicate).await?;
+        assert_eq!(
             migrate(&mongo, &root, &root, false)
                 .await
                 .unwrap_err()
-                .to_string()
-                .contains("conflicting review IDs")
+                .to_string(),
+            "duplicate review ID"
         );
-        mongo
-            .collection("reviews")
-            .update_one(doc! {"_id":"duplicate"}, doc! {"$set":{"record": json}})
-            .await?;
-        migrate(&mongo, &root, &root, true).await?;
-        assert_eq!(
-            mongo.collection("reviews").count_documents(doc! {}).await?,
-            old_reviews.len() as u64
-        );
+        reviews.delete_one(doc! {"_id": "duplicate"}).await?;
 
         // Two physical media rows collapse to the same hash; post-conversion counting detects loss.
         mongo

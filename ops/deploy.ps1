@@ -16,6 +16,14 @@ function Native {
     & $args[0] $args[1..($args.Count - 1)] 2>&1 | ForEach-Object { "$_" }
 }
 
+function Build-Maintenance {
+    $toolRoot = [IO.Path]::GetDirectoryName($PSScriptRoot)
+    $toolsTarget = Join-Path $toolRoot 'target'
+    Native cargo build --locked --offline --manifest-path (Join-Path $toolRoot 'Cargo.toml') --bin aglibot --target-dir $toolsTarget | Select-Object -Last 3 | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'maintenance tool build failed' }
+    Join-Path $toolsTarget 'debug\aglibot.exe'
+}
+
 $rt = (Resolve-Path -LiteralPath $Runtime).Path
 $cfg = Get-Content -Encoding UTF8 -Raw -LiteralPath (Join-Path $rt 'runtime.json') | ConvertFrom-Json
 $src = $cfg.source
@@ -42,13 +50,13 @@ try {
         if ($Rollback) {
             $checkpoint = (Resolve-Path -LiteralPath $Rollback).Path
             if ([IO.Path]::GetDirectoryName($checkpoint) -ne $backupRoot) { throw 'checkpoint outside this runtime' }
-            $maintenance = Join-Path $checkpoint 'maintenance.exe'
             $txn = Read-Json (Join-Path $checkpoint 'checkpoint.json')
             if (-not $txn.id -or $txn.checkpoint -ne $checkpoint -or
                 ($active -and ($active.id -ne $txn.id -or $active.checkpoint -ne $checkpoint))) { throw 'checkpoint transaction mismatch' }
             $txn.phase = if ($active) { $active.phase } else { 'manual-rollback' }
             $env:AGLI_DEPLOY_TRANSACTION = $txn.id
-            Restore-Checkpoint
+            $maintenance = Build-Maintenance
+            Restore-Checkpoint -Manual
             return
         }
         $target = Native git -C $src rev-parse --verify "$Commit^{commit}"
@@ -105,14 +113,7 @@ try {
             Native git -C $src worktree remove --force $wt | Out-Null
         }
 
-        $maintenance = $exe
-        if (-not $hasPreflight) {
-            $toolRoot = [IO.Path]::GetDirectoryName($PSScriptRoot)
-            $toolsTarget = Join-Path $toolRoot 'target'
-            Native cargo build --locked --offline --manifest-path (Join-Path $toolRoot 'Cargo.toml') --bin aglibot --target-dir $toolsTarget | Select-Object -Last 3
-            if ($LASTEXITCODE -ne 0) { throw 'maintenance tool build failed' }
-            $maintenance = Join-Path $toolsTarget 'debug\aglibot.exe'
-        }
+        $maintenance = Build-Maintenance
         $release = [ordered]@{ commit = $target; exe = $exe; exe_sha256 = (File-Hash $exe)
             origin = 'manual'; at = (Get-Date).ToUniversalTime().ToString('o') }
         if ($split) {
@@ -162,18 +163,20 @@ try {
             Set-Phase 'switching'
             Assert-Hash $candidate $txn.candidate_sha256
             Set-ReleasePointer $candidate
-            Set-Phase 'starting-page'
+            Set-Phase 'launching'
+        } catch {
+            $failure = $_
+            try { Restore-Checkpoint } catch { throw "deployment failed: $failure | recovery failed: $_; use -Rollback $checkpoint" }
+            throw $failure
+        }
+        try {
             Start-PageReady
-            Set-Phase 'starting-bot'
             Start-BotReady
             Assert-Hash $pointer $txn.candidate_sha256
             Confirm-Services
             [IO.File]::Delete($marker)
         } catch {
-            $failure = $_
-            if ($txn.phase -eq 'bot-ready') { throw "$failure; inspect services or use -Rollback $checkpoint" }
-            try { Restore-Checkpoint } catch { throw "deployment failed: $failure | recovery failed: $_; use -Rollback $checkpoint" }
-            throw $failure
+            throw "$_; inspect services or use -Rollback $checkpoint. $rollbackWarning"
         }
     } finally { Pop-Location }
 } finally {

@@ -168,7 +168,7 @@ pub enum ReviewStatus {
     Closed,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReviewItem {
     pub id: u64,
     pub ts: DateTime<Utc>,

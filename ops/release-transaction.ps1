@@ -1,4 +1,5 @@
 # Dot-sourced by deploy.ps1. All paths are scoped to its resolved runtime.
+$rollbackWarning = 'Rollback discards database writes made after the checkpoint.'
 function Stop-ReleaseWriters {
     $prefix = $rt.TrimEnd('\') + '\'
     # A cmd launcher may exist before its child appears in the PID file.
@@ -60,7 +61,6 @@ function Start-BotReady {
     while ($true) {
         $image = Get-LaunchedImage $bot
         if ($image.ExecutablePath -eq $bot.exe -and (Test-Path -LiteralPath $bot.out) -and (Select-String -LiteralPath $bot.out -Pattern 'AGLI is up' -SimpleMatch -Quiet)) {
-            if ($txn.phase -eq 'starting-bot') { Set-Phase 'bot-ready' }
             Confirm-LaunchPid $bot $image $botRecord
             break
         }
@@ -132,7 +132,13 @@ function Assert-StartAllowed($rt) {
 
 function Set-Phase($phase) {
     $txn.phase = $phase
-    Write-Durable $marker ([Text.Encoding]::UTF8.GetBytes(($txn | ConvertTo-Json)))
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($txn | ConvertTo-Json))
+    $creating = -not [IO.File]::Exists($marker)
+    Write-Durable $marker $bytes
+    if ($creating) {
+        # Prove File.Replace works in the pointer directory before stopping writers, also on manual rollback.
+        try { Write-Durable $marker $bytes } catch { [IO.File]::Delete($marker); throw }
+    }
 }
 
 function Expected-Database($rt) {
@@ -166,25 +172,29 @@ function Confirm-Services {
     # A Windows launcher can replace its initial child after the first HTTP response.
     $child = Get-LaunchedImage $page
     if (-not $child) { throw 'final service verification failed' }
-    $botImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($bot.pid)"
-    $pageImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($child.ProcessId)"
     $pageExe = if ($release.PSObject.Properties.Name -contains 'stickers_web_exe') { $release.stickers_web_exe } else { $release.exe }
-    if (-not $botImage -or -not $pageImage -or $bot.pid -eq $pageImage.ProcessId -or
-        $botImage.ExecutablePath -ne $release.exe -or $pageImage.ExecutablePath -ne $pageExe -or
-        -not (Get-NetTCPConnection -State Listen -LocalPort $page.port -OwningProcess $pageImage.ProcessId -ErrorAction SilentlyContinue)) {
-        throw 'final service verification failed'
-    }
-    if ($page.pid -ne $pageImage.ProcessId) {
+    if ($page.pid -ne $child.ProcessId) {
+        if ($child.ExecutablePath -ne $pageExe -or
+            -not (Get-NetTCPConnection -State Listen -LocalPort $page.port -OwningProcess $child.ProcessId -ErrorAction SilentlyContinue)) {
+            throw 'final service verification failed'
+        }
         $reply = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$($page.port)/" -TimeoutSec $ReadyTimeoutSeconds
         if ($reply.StatusCode -ne 200) { throw 'final service verification failed' }
-        Confirm-LaunchPid $page $pageImage $pageRecord
+        Confirm-LaunchPid $page $child $pageRecord
+    }
+    $botImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($bot.pid)"
+    $pageImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($page.pid)"
+    if (-not $botImage -or -not $pageImage -or $bot.pid -eq $page.pid -or
+        $botImage.ExecutablePath -ne $release.exe -or $pageImage.ExecutablePath -ne $pageExe -or
+        -not (Get-NetTCPConnection -State Listen -LocalPort $page.port -OwningProcess $page.pid -ErrorAction SilentlyContinue)) {
+        throw 'final service verification failed'
     }
 }
 
-function Restore-Checkpoint {
+function Restore-Checkpoint([switch]$Manual) {
     $previous = Join-Path $checkpoint 'previous.json'
     if ($txn.had_previous -isnot [bool]) { throw 'missing had_previous in checkpoint' }
-    Assert-Hash $maintenance $txn.maintenance_sha256
+    Assert-Hash (Join-Path $checkpoint 'maintenance.exe') $txn.maintenance_sha256
     if ($txn.had_previous) {
         Assert-Hash $previous $txn.previous_sha256
         Assert-Images (Read-Json $previous)
@@ -193,7 +203,10 @@ function Restore-Checkpoint {
     if (-not $complete -and $txn.phase -notin 'prepared','backup','restarting-old') { throw 'incomplete checkpoint' }
     if ($complete) { Set-Phase 'restoring' } else { Set-Phase 'restarting-old' }
     Stop-ReleaseWriters
-    if ($complete) { $null = Invoke-Maintenance 'restore' @('--restore',(Join-Path $checkpoint 'database')) }
+    if ($complete) {
+        if ($Manual) { Write-Warning $rollbackWarning }
+        $null = Invoke-Maintenance 'restore' @('--restore',(Join-Path $checkpoint 'database'))
+    }
     if ($txn.had_previous) {
         if (-not [IO.File]::Exists($pointer) -or (File-Hash $pointer) -ne $txn.previous_sha256) { Set-ReleasePointer $previous }
         Start-PageReady

@@ -2,6 +2,26 @@
 
 本清单以 c4c4c9d 为基线。首轮逐行表对应 26acd5a；本次修订按下表函数定位。相同用途的值共用解释，末节按文件列出实际出现位置，包括改动行沿用的名称、格式串、测试数据和错误文案。
 
+## 最后一轮（基线 `9edac8d`）
+
+下表覆盖最终加固及复审指出的漏项。其后两轮清单保留对应基线的历史行为和行号。
+
+| 行为值或位置 | 用途及固定原因 |
+|---|---|
+| `launching`，deploy.ps1 的指针切换后 | 新服务启动前最后一个持久化阶段。写成功后只允许人工回滚。旧的 `starting-page`、`starting-bot`、`bot-ready` 仅见于历史事务。 |
+| `Rollback discards database writes made after the checkpoint.`、`$_; inspect services or use -Rollback $checkpoint. $rollbackWarning` | release-transaction.ps1 和 deploy.ps1 的操作员提示。人工覆盖前用 Write-Warning 输出，启动后发生错误时随错误返回。 |
+| `prepared`、`data/deploy-transaction.json`、写透缓冲 `4096` 字节、同目录 `$temp.previous` | Set-Phase 首次写入有效标记，再通过实际 File.Replace 替换同一路径；后续阶段直接替换。既有 `CreateNew`、`Write`、`WriteThrough` 为 .NET 文件接口。 |
+| `Cargo.toml`、`target`、`debug\aglibot.exe`、`maintenance.exe`、`"--preflight"`、`maintenance tool build failed` | Build-Maintenance 始终从部署脚本的上一级目录离线构建。部署将工具保存到检查点，自动恢复用该副本；人工 -Rollback 重新从脚本 checkout 构建。带双引号的协议串只用于 A10 源码能力判断。 |
+| 系统临时目录 `[IO.Path]::GetTempPath()` 下的 `[Guid]::NewGuid()` 子目录、`AGLI_ROOT` | rehearse-migration.ps1 将空目录同时设为探测根和工作目录，隔离旧程序；路径随操作系统和本次运行而变。 |
+| `10000` 毫秒、`0`、`rehearsal capability probe timed out`、`MONGO_*`、`remove process MONGO_* overrides before rehearsal` | 彩排只为本地 help 进程和输出管道保留 10 秒；剩余等待时间下限为零。拒绝所有 Mongo 环境覆盖，避免源地址或库名被继承。 |
+| UTF-8 无 BOM | 发布清单、候选指针、标记使用 `[Text.Encoding]::UTF8.GetBytes`；已有指针逐字节备份。启动回执使用 .NET WriteAllText 的默认 UTF-8 或显式 `New-Object Text.UTF8Encoding $false`。彩排生成的 .env 和 channels.yaml 同样不带 BOM，避免首字段出现隐藏字节。 |
+| `Name='aglibot.exe'`、`ProcessId=$($bot.pid)`、`ProcessId=$($page.pid)`、`Listen`、`http://127.0.0.1:$($page.port)/`、HTTP `200`、`final service verification failed` | 启动器过滤 bot 映像；Confirm-Services 在替换 PID 的 HTTP 请求和回执写入结束后重新检查两个服务和监听者。 |
+| `review_fields`、`reviews`、`record`、`_id`、`duplicate review ID` | 审查回执按逻辑 ID 排序，使用完整 ReviewItem 的序列化表示：`id`、`ts`（毫秒）、`category`、`subject`、`detail`、`verdict`、`status`、`payload`、`notified`、`urgent`、`pushed`。每个逻辑 ID 只能占一份物理文档，去重会改变快照计数。 |
+| 仅测试，migrate.rs 与 snapshot.rs | `reviews`、`media` 为被测集合；`duplicate` 为故意冲突的物理键；`record`、`_id`、`_order`、`7_i64` 为旧包装字段及合成顺序；`1` 纳秒测试毫秒截断。`fixture_key`、`fixture_key_1`、`prepareUnique`、`collMod`、`index`、`v`、`key`、`name`、`n`、`n_1`、索引版本 `2` 和方向 `1` 取自普通或不可完整建模的测试索引。 |
+| 仅测试，ops/tests/release-review.ps1 | `9edac8d`、`reviewed` 为独立复审基线；`before` 仍取 `26acd5a`。`receipt-write`、`exit-during-http`、`replace-denied`、`rehearsal-env`、`slow-help`、`checkout-tool` 分别测试回执、复核、文件系统、环境、超时、工具来源。 |
+| 同上，仅测试 | `PROBE_DENIED`、`PROBE_BOT_EXITED`、`1`、`stop writers`、`REPLACE_CALL`、`missing replacement call` 为故障注入与观测。真实占用文件时禁止删除或独占写入；`fixture-invalid-url` 是假地址；`.pid` 记录帮助进程，`14000` 毫秒使其超过 10 秒上限；追加字节 `0` 用于区别两份 PE 的 SHA-256，`--manifest-path` 识别脚本 checkout 的构建。测试用 PID 31 是 bot，32/52 是贴纸页原/新 PID，41/42 是启动器。 |
+| DEPLOY.md 的单独恢复命令 | `AGLI_EXPECT_DATABASE` 由执行者填写并核实的 `$expectedDb` 提供；`expected database is required` 拦截缺少库名；`maintenance build failed`、`restore failed` 用于示例的退出码检查。 |
+
 ## 独立评审修订
 
 下表的函数名可在当前源码中直接定位。文末逐行索引保留首轮提交 `26acd5a` 的行号。
