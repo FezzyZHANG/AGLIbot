@@ -65,7 +65,7 @@ if ($LASTEXITCODE -ne 0) { throw 'restore failed' }
 
 ### 单独启动
 
-`ops/start-bot.ps1 -Runtime $rt [-Restart]` 校验指针和可执行文件 SHA-256，通过 WMI 启动。PID、映像和新日志路径记录在 `data/logs/current.json`。bot 在控制台和 `AGLI_LOG_FILE` 同步记录日志。单独启动脚本不会执行部署事务。
+`ops/start-bot.ps1 -Runtime $rt [-Restart]` 校验指针和可执行文件 SHA-256，通过 WMI 启动。部署就绪检查按启动器 PID 和映像识别服务，写回最终子进程 PID。启动器 PID、服务 PID、映像和新日志路径记录在 `data/logs/current.json`。bot 在控制台和 `AGLI_LOG_FILE` 同步记录日志。单独启动脚本不会执行部署事务。
 
 ## 表情包页面
 

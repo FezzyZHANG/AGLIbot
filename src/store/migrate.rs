@@ -472,10 +472,18 @@ mod tests {
         let mut summary = episode();
         summary.id = "archive".into();
         summary.sources.push(original.id.clone());
-        mongo
-            .collection("episodes")
-            .insert_many([wrap(ObjectId::new(), &original), wrap("archive", &summary)])
-            .await?;
+        for (i, (id, ep)) in [
+            (Bson::ObjectId(ObjectId::new()), &original),
+            (Bson::String(summary.id.clone()), &summary),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut doc = wrap(id, ep);
+            doc.insert("_order", i as i64 + 1);
+            doc.insert("ns", ep.ns.to_string());
+            mongo.collection("episodes").insert_one(doc).await?;
+        }
         let expected_active = [summary.id.clone()];
         let mut old_reviews = Vec::new();
         for (i, (category, status)) in [
@@ -493,25 +501,26 @@ mod tests {
             if category == ReviewCategory::Verify {
                 item.payload = serde_json::json!({"task_id":"old", "reviewed_followups_bytes": first.len(), "work_round":2});
             }
-            mongo
-                .collection("reviews")
-                .insert_one(wrap(item.id.to_string(), &item))
-                .await?;
+            let mut doc = wrap(item.id.to_string(), &item);
+            doc.insert("_order", i as i64 + 3);
+            mongo.collection("reviews").insert_one(doc).await?;
             old_reviews.push(item);
         }
-        mongo
-            .collection("messages")
-            .create_index(
-                mongodb::IndexModel::builder()
-                    .keys(doc! {"_order":1})
-                    .options(
-                        mongodb::options::IndexOptions::builder()
-                            .unique(true)
-                            .build(),
-                    )
-                    .build(),
-            )
-            .await?;
+        for name in ["messages", "episodes", "reviews"] {
+            mongo
+                .collection(name)
+                .create_index(
+                    mongodb::IndexModel::builder()
+                        .keys(doc! {"_order":1})
+                        .options(
+                            mongodb::options::IndexOptions::builder()
+                                .unique(true)
+                                .build(),
+                        )
+                        .build(),
+                )
+                .await?;
+        }
         let backup = root.join("backup");
         super::super::snapshot::backup(&mongo, &backup).await?;
         assert!(migrate(&mongo, &root, &root, false).await?);

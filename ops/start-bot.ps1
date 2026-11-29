@@ -48,10 +48,11 @@ if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create failed: $($r.ReturnValue
 $bot = $null
 for ($i = 0; $i -lt 50 -and -not $bot; $i++) {
     Start-Sleep -Milliseconds 200
-    $bot = Get-CimInstance Win32_Process -Filter "Name='aglibot.exe' AND ParentProcessId=$($r.ProcessId)"
+    $bot = Get-CimInstance Win32_Process -Filter "Name='aglibot.exe' AND ParentProcessId=$($r.ProcessId)" |
+        Where-Object { $_.ExecutablePath -eq $release.exe }
 }
 if (-not $bot) { throw "bot did not start; see $err" }
-$record = [ordered]@{ pid = $bot.ProcessId; exe = $release.exe; commit = $release.commit; origin = $release.origin
+$record = [ordered]@{ pid = $bot.ProcessId; launcher_pid = $r.ProcessId; exe = $release.exe; commit = $release.commit; origin = $release.origin
     root = $rt; out = $out; err = $err; started = (Get-Date -Format o) }
 [IO.File]::WriteAllText($current, ($record | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 "started $($release.commit) ($($release.origin)) pid=$($bot.ProcessId); log $out"

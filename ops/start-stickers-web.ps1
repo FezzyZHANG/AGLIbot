@@ -58,9 +58,10 @@ if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create failed: $($r.ReturnValue
 $page = $null
 for ($i = 0; $i -lt 50 -and -not $page; $i++) {
     Start-Sleep -Milliseconds 200
-    $page = Get-CimInstance Win32_Process -Filter "Name='$pageName' AND ParentProcessId=$($r.ProcessId)"
+    $page = Get-CimInstance Win32_Process -Filter "Name='$pageName' AND ParentProcessId=$($r.ProcessId)" |
+        Where-Object { $_.ExecutablePath -eq $pageExe }
 }
 if (-not $page) { throw "sticker page did not start; see $err" }
-$record = [ordered]@{ pid = $page.ProcessId; port = $Port; exe = $pageExe; started = (Get-Date -Format o) }
+$record = [ordered]@{ pid = $page.ProcessId; launcher_pid = $r.ProcessId; port = $Port; exe = $pageExe; started = (Get-Date -Format o) }
 [IO.File]::WriteAllText($current, ($record | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 "stickers at http://127.0.0.1:$Port pid=$($page.ProcessId)"
