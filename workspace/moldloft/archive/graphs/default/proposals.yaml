@@ -1160,3 +1160,130 @@
     "edge_add", "blocker_id": "new:executor", "blocked_id": "new:knowledge"}]}'
   created_at: '2026-11-23T17:25:14Z'
   decided_at: '2026-11-23T17:28:44Z'
+- rowid: 3
+  id: ad6b86b60b0044c2b3392a75155aa446
+  graph_id: default
+  request_id: opus-2026-11-25-writers-hands
+  source: mcp
+  base_revision: 183
+  operations_json: '{"operations": [{"op": "note_update", "note_id": "n-agli-dec-hands",
+    "fields": {"summary": "2026-11-23 \u90e8\u5206\u88ab\u53d6\u4ee3\uff1aDSH \u6761\u6b3e\u89c1
+    n-agli-dec-research-native\uff0c\u95f8\u95e8\u6267\u884c\u89c1 n-agli-dec-gate-retired\uff1b2026-11-25
+    \u5199\u624b\u540d\u5355\u66f4\u65b0\u3002Partly superseded 2026-11-23 (DSH clause,
+    gate enforcement); writer list updated 2026-11-25.\n\nClaude Code \u53ea\u5f52\u4e3b\u4eba\u7528\uff0cAGLI
+    \u4e0d\u8c03\u7528\u3002DSH \u662f\u4e3b\u8981\u7684\u53ef\u7f16\u7a0b\u5bf9\u8c61\uff0c\u5e38\u89c4\u7814\u7a76\u3001\u95f2\u901b\u548c\u5de5\u4f5c\u533a\u4efb\u52a1\u4ea4\u7ed9\u5b83\uff1bCodex
+    \u4f5c\u4e3a\u8fc7\u6e21\u8def\u5f84\u4fdd\u7559\u3002\u6d89\u53ca\u6838\u5fc3\u4ee3\u7801\u7684\u5de5\u4f5c\u8d70
+    Moldloft \u8f85\u52a9\u5c42\uff1aAGLI \u53ea\u63d0\u4ea4\u5de5\u5355/\u63d0\u6848\uff0c\u4e3b\u4eba\u5ba1\u9605\u540e\u518d\u52a8\u624b\u3002\u53ea\u6709
+    Astra\uff08gpt-6.2-astra\uff09\u548c Opus \u80fd\u76f4\u63a5\u5199\u6838\u5fc3\u4ee3\u7801\uff1bSol\uff08gpt-6.2-sol\uff09\u53ea\u80fd\u505a\u7531
+    Astra \u6216 Opus \u6307\u5bfc\u7684\u826f\u5b9a\u4e49\u4efb\u52a1\uff0cdeepseek-v4.1-flash-1017
+    \u6401\u7f6e\u3002\n\nClaude Code is reserved for the owner. DSH is the main programmable
+    hand for routine research, browsing and workspace tasks; Codex stays as a transitional
+    path. Core-code work goes through the Moldloft layer as reviewed tickets/proposals.
+    Only Astra (gpt-6.2-astra) and Opus write core code directly; Sol (gpt-6.2-sol)
+    only for well-defined tasks directed by Astra or Opus; deepseek-v4.1-flash-1017
+    is parked.", "body": "Layers, from AGLI outward:\n\n1. AGLI (persona) talks and
+    dispatches; never executes (n-agli-dec-two-layer).\n2. DSH is his main hand and
+    the main programmable target (owner decision 2026-11-01): routine research, browsing
+    and workspace tasks. Invoked as `dsh --profile <AGLI profile> headless` with the
+    prompt on stdin, `--json` run events and `--session-id` to resume; each task kind''s
+    tool allowlist lives in a profile patch layer and must be enforced by DSH, not
+    by the prompt. It runs isolated (separate user, WSL or container) and writes only
+    in the task dir. Codex (subprocess, --sandbox workspace-write, --search) stays
+    as a transitional path until DSH covers the same tasks; whether Codex is then
+    reached through DSH is evaluated in #39. Only owner-approved tasks reach delegation;
+    requests from others become review items.\n3. Moldloft is the auxiliary layer
+    for core code (src/, L3 and up): AGLI may file tickets and submit ticket/note
+    proposals through Moldloft MCP, with evidence and a scoped spec. He gets no approval
+    tool; the owner reviews and decides who implements.\n4. Claude Code is the owner''s
+    tool. AGLI does not invoke the claude CLI at all; that quota and authority stay
+    with the owner.\n\nCore-code writer allowlist (enforced in delegation code, not
+    by prompt):\n- Astra (gpt-6-astra via Codex) and Opus (via the owner''s Claude
+    Code) may write core code directly, after owner approval of the Moldloft ticket.\n-
+    deepseek-v4.1-flash-1017 only for well-defined tasks, meaning tasks directed by
+    an advanced model: Astra or Opus writes the plan, names files, interfaces and
+    deciding tests, and reviews the diff before the owner sees it. On ambiguity the
+    directed model stops and hands back.\n- Any other model may read and propose,
+    never write core code.\nThe working rule lives in the root AGENTS.md so every
+    coding agent sees it.\n\nConsequences: ticket 22 (re-enable claude for research)
+    becomes removing the claude path from src/hands/delegate.rs. AGLI''s hands only
+    write in work/tasks/<id>/, so the allowlist is enforced where core code is actually
+    changed: the evolution gate (ticket 26). The L3 row of DESIGN section 6 routes
+    proposals through Moldloft review.\n\nUpdate 2026-11-01: DSH replaces Codex as
+    the main hand (#25). Token source and budget for DSH runs are the owner''s call:
+    n-agli-q-dsh-tokens.\n\nUpdate 2026-11-23: superseded in part. Layer 2 (DSH as
+    the main hand and programmable target) is replaced by n-agli-dec-research-native:
+    research uses the native worker, parked for now, and DSH is closed. Enforcing
+    the allowlist ''in the evolution gate (ticket 26)'' is replaced by n-agli-dec-gate-retired:
+    the owner upholds it by assigning writers and reviewing diffs. The rest stands:
+    AGLI does not invoke claude, core code goes through Moldloft, and the writer allowlist
+    lives in root AGENTS.md.\n\nUpdate 2026-11-25 (owner decision): the writer list
+    changes. Astra is now gpt-6.2-astra. Sol (gpt-6.2-sol via Codex) takes the directed-writer
+    role under the same rules, and deepseek-v4.1-flash-1017 is parked until the owner
+    restores it. AGLI''s own Codex hands (hands.codex_model in config/runtime.yaml)
+    also move to gpt-6.2-astra. Root AGENTS.md and DESIGN section 6 carry the current
+    list (commit 2fdfe5f).\n"}}], "versions": {"note:n-agli-dec-hands": 2}}'
+  summary: Record the 2026-11-25 writer-list update in n-agli-dec-hands
+  rationale: 'Owner decision 2026-11-25: Astra -> gpt-6.2-astra, Sol (gpt-6.2-sol)
+    replaces deepseek-v4.1-flash-1017 as directed writer, AGLI''s Codex hands -> gpt-6.2-astra.
+    Root AGENTS.md (2fdfe5f) cites this note as rationale, so it should match.'
+  status: applied
+  decision_note: ''
+  result_json: '{"graph_id": "default", "revision": 185, "created": {}, "versions":
+    {"note:n-agli-dec-hands": 3}, "anchors_created": [], "operations": [{"op": "note_update",
+    "note_id": "n-agli-dec-hands", "fields": {"summary": "2026-11-23 \u90e8\u5206\u88ab\u53d6\u4ee3\uff1aDSH
+    \u6761\u6b3e\u89c1 n-agli-dec-research-native\uff0c\u95f8\u95e8\u6267\u884c\u89c1
+    n-agli-dec-gate-retired\uff1b2026-11-25 \u5199\u624b\u540d\u5355\u66f4\u65b0\u3002Partly
+    superseded 2026-11-23 (DSH clause, gate enforcement); writer list updated 2026-11-25.\n\nClaude
+    Code \u53ea\u5f52\u4e3b\u4eba\u7528\uff0cAGLI \u4e0d\u8c03\u7528\u3002DSH \u662f\u4e3b\u8981\u7684\u53ef\u7f16\u7a0b\u5bf9\u8c61\uff0c\u5e38\u89c4\u7814\u7a76\u3001\u95f2\u901b\u548c\u5de5\u4f5c\u533a\u4efb\u52a1\u4ea4\u7ed9\u5b83\uff1bCodex
+    \u4f5c\u4e3a\u8fc7\u6e21\u8def\u5f84\u4fdd\u7559\u3002\u6d89\u53ca\u6838\u5fc3\u4ee3\u7801\u7684\u5de5\u4f5c\u8d70
+    Moldloft \u8f85\u52a9\u5c42\uff1aAGLI \u53ea\u63d0\u4ea4\u5de5\u5355/\u63d0\u6848\uff0c\u4e3b\u4eba\u5ba1\u9605\u540e\u518d\u52a8\u624b\u3002\u53ea\u6709
+    Astra\uff08gpt-6.2-astra\uff09\u548c Opus \u80fd\u76f4\u63a5\u5199\u6838\u5fc3\u4ee3\u7801\uff1bSol\uff08gpt-6.2-sol\uff09\u53ea\u80fd\u505a\u7531
+    Astra \u6216 Opus \u6307\u5bfc\u7684\u826f\u5b9a\u4e49\u4efb\u52a1\uff0cdeepseek-v4.1-flash-1017
+    \u6401\u7f6e\u3002\n\nClaude Code is reserved for the owner. DSH is the main programmable
+    hand for routine research, browsing and workspace tasks; Codex stays as a transitional
+    path. Core-code work goes through the Moldloft layer as reviewed tickets/proposals.
+    Only Astra (gpt-6.2-astra) and Opus write core code directly; Sol (gpt-6.2-sol)
+    only for well-defined tasks directed by Astra or Opus; deepseek-v4.1-flash-1017
+    is parked.", "body": "Layers, from AGLI outward:\n\n1. AGLI (persona) talks and
+    dispatches; never executes (n-agli-dec-two-layer).\n2. DSH is his main hand and
+    the main programmable target (owner decision 2026-11-01): routine research, browsing
+    and workspace tasks. Invoked as `dsh --profile <AGLI profile> headless` with the
+    prompt on stdin, `--json` run events and `--session-id` to resume; each task kind''s
+    tool allowlist lives in a profile patch layer and must be enforced by DSH, not
+    by the prompt. It runs isolated (separate user, WSL or container) and writes only
+    in the task dir. Codex (subprocess, --sandbox workspace-write, --search) stays
+    as a transitional path until DSH covers the same tasks; whether Codex is then
+    reached through DSH is evaluated in #39. Only owner-approved tasks reach delegation;
+    requests from others become review items.\n3. Moldloft is the auxiliary layer
+    for core code (src/, L3 and up): AGLI may file tickets and submit ticket/note
+    proposals through Moldloft MCP, with evidence and a scoped spec. He gets no approval
+    tool; the owner reviews and decides who implements.\n4. Claude Code is the owner''s
+    tool. AGLI does not invoke the claude CLI at all; that quota and authority stay
+    with the owner.\n\nCore-code writer allowlist (enforced in delegation code, not
+    by prompt):\n- Astra (gpt-6-astra via Codex) and Opus (via the owner''s Claude
+    Code) may write core code directly, after owner approval of the Moldloft ticket.\n-
+    deepseek-v4.1-flash-1017 only for well-defined tasks, meaning tasks directed by
+    an advanced model: Astra or Opus writes the plan, names files, interfaces and
+    deciding tests, and reviews the diff before the owner sees it. On ambiguity the
+    directed model stops and hands back.\n- Any other model may read and propose,
+    never write core code.\nThe working rule lives in the root AGENTS.md so every
+    coding agent sees it.\n\nConsequences: ticket 22 (re-enable claude for research)
+    becomes removing the claude path from src/hands/delegate.rs. AGLI''s hands only
+    write in work/tasks/<id>/, so the allowlist is enforced where core code is actually
+    changed: the evolution gate (ticket 26). The L3 row of DESIGN section 6 routes
+    proposals through Moldloft review.\n\nUpdate 2026-11-01: DSH replaces Codex as
+    the main hand (#25). Token source and budget for DSH runs are the owner''s call:
+    n-agli-q-dsh-tokens.\n\nUpdate 2026-11-23: superseded in part. Layer 2 (DSH as
+    the main hand and programmable target) is replaced by n-agli-dec-research-native:
+    research uses the native worker, parked for now, and DSH is closed. Enforcing
+    the allowlist ''in the evolution gate (ticket 26)'' is replaced by n-agli-dec-gate-retired:
+    the owner upholds it by assigning writers and reviewing diffs. The rest stands:
+    AGLI does not invoke claude, core code goes through Moldloft, and the writer allowlist
+    lives in root AGENTS.md.\n\nUpdate 2026-11-25 (owner decision): the writer list
+    changes. Astra is now gpt-6.2-astra. Sol (gpt-6.2-sol via Codex) takes the directed-writer
+    role under the same rules, and deepseek-v4.1-flash-1017 is parked until the owner
+    restores it. AGLI''s own Codex hands (hands.codex_model in config/runtime.yaml)
+    also move to gpt-6.2-astra. Root AGENTS.md and DESIGN section 6 carry the current
+    list (commit 2fdfe5f).\n"}}]}'
+  created_at: '2026-11-24T18:10:50Z'
+  decided_at: '2026-11-29T18:00:28Z'

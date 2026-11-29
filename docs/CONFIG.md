@@ -181,7 +181,7 @@ timeout 是单次子进程期限，watchdog 是主循环按 tick 检查的任务
 hands:
   research: dsh
   code: codex
-  codex_model: gpt-6-astra
+  codex_model: gpt-6.2-astra
   timeout_min: 30
   max_jobs: 1
   dsh_profile: agli
