@@ -23,12 +23,19 @@ async fn main() -> Result<()> {
         dotenvy::from_path(PathBuf::from(root).join(".env")).ok();
     }
     dotenvy::dotenv().ok();
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("migrate-bson")) {
-        return store::migrate::run(std::env::args_os().skip(2)).await;
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("stickers-recaption")) {
-        return mind::media::recaption_command(std::env::args_os().skip(2)).await;
-    }
+    let mut args = std::env::args_os().skip(1);
+    let rehearsal = match args.next() {
+        None => false,
+        Some(cmd) if cmd == "migrate-bson" => {
+            let code = store::migrate::run(args).await?;
+            std::process::exit(code);
+        }
+        Some(cmd) if cmd == "stickers-recaption" => return mind::media::recaption_command(args).await,
+        Some(cmd) if cmd == "stickers-web" => anyhow::bail!("use the standalone stickers-web executable"),
+        Some(cmd) if cmd == "import-jsonl" => anyhow::bail!("use the legacy release to import JSONL into an isolated MongoDB, then migrate-bson"),
+        Some(cmd) if cmd == "rehearse-startup" && args.next().is_none() => true,
+        Some(_) => anyhow::bail!("usage: aglibot [migrate-bson | stickers-recaption | rehearse-startup]; run without arguments to start the bot"),
+    };
     // start-bot.ps1 sets this so the log shows in the bot's console window and still lands in a file.
     let log_writer = match std::env::var_os("AGLI_LOG_FILE") {
         Some(path) => {
@@ -45,6 +52,16 @@ async fn main() -> Result<()> {
         .init();
 
     let root = std::env::var_os("AGLI_ROOT").map(PathBuf::from).unwrap_or(std::env::current_dir()?);
+    if rehearsal {
+        let cfg = Config::load(&root)?;
+        for path in [&cfg.runtime.data_dir, &cfg.runtime.work_dir, &cfg.runtime.mind_dir] {
+            anyhow::ensure!(path.components().all(|c| matches!(c, std::path::Component::Normal(_))), "invalid rehearsal directory");
+        }
+        anyhow::ensure!(cfg.runtime.mongo.database.starts_with("rehearsal_") &&
+            std::env::var("AGLI_EXPECT_DATABASE").ok().as_ref() == Some(&cfg.runtime.mongo.database),
+            "rehearsal requires a matching rehearsal database");
+        return run(Arc::new(cfg), Err(anyhow::anyhow!("offline rehearsal")), true).await;
+    }
     let cfg = match Config::load(&root) {
         Ok(cfg) => Arc::new(cfg),
         Err(error) => {
@@ -65,12 +82,12 @@ async fn main() -> Result<()> {
     if reporter.is_none() {
         warn!("Telegram owner notifications unavailable; check bot token, proxy and owner user ID");
     }
-    let result = run(cfg, telegram).await;
+    let result = run(cfg, telegram, false).await;
     if let Some(reporter) = reporter { reporter.shutdown().await; }
     result
 }
 
-async fn run(cfg: Arc<Config>, telegram: Result<Telegram>) -> Result<()> {
+async fn run(cfg: Arc<Config>, telegram: Result<Telegram>, rehearsal: bool) -> Result<()> {
     let mut config_watcher = config_watch::ConfigWatcher::new(&cfg)
         .inspect_err(|_| report(Fault::StartupConfig))?;
     let owner = &cfg.acl.owner;
@@ -102,12 +119,12 @@ async fn run(cfg: Arc<Config>, telegram: Result<Telegram>) -> Result<()> {
     }
     let qq = &cfg.channels.qq;
     match (&qq.url, qq.enabled) {
-        (Some(url), true) => outlets.qq = Some(channels::qq::spawn(url.clone(), qq.token.clone(), inbound_tx.clone())),
+        (Some(url), true) if !rehearsal => outlets.qq = Some(channels::qq::spawn(url.clone(), qq.token.clone(), inbound_tx.clone())),
         (None, true) => warn!("qq disabled: {} is not set", qq.url_env),
         _ => {}
     }
     drop(inbound_tx);
-    if outlets.telegram.is_none() && outlets.qq.is_none() {
+    if !rehearsal && outlets.telegram.is_none() && outlets.qq.is_none() {
         report(Fault::StartupChannels);
         anyhow::bail!("没有可用的聊天渠道：请配置 TELEGRAM_BOT_TOKEN 或 ONEBOT_URL");
     }
@@ -116,6 +133,10 @@ async fn run(cfg: Arc<Config>, telegram: Result<Telegram>) -> Result<()> {
     let (cfg_tx, cfg_rx) = tokio::sync::watch::channel(cfg.clone());
     let mut bot = Bot::new(cfg.clone(), control.clone(), store.clone(), models, outlets.clone(), events_tx.clone()).await
         .inspect_err(|_| report(Fault::StartupRuntime))?;
+    if rehearsal {
+        info!("AGLI is up");
+        return Ok(());
+    }
     let watchdog_handle = control::spawn_watchdog(control.clone(), cfg_rx.clone(), events_tx.clone(), Duration::from_secs(15));
 
     // The bounded actor channel can fill while a turn is running. Keep that backpressure

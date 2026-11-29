@@ -192,7 +192,7 @@ impl MemStore {
         Ok(())
     }
 
-    pub fn episodes(&self) -> Result<Vec<Episode>> {
+    pub fn all_episodes(&self) -> Result<Vec<Episode>> {
         Ok(self.read()?.episodes.clone())
     }
 

@@ -15,6 +15,7 @@ use crate::config::MongoCfg;
 #[derive(Clone)]
 pub(super) struct MongoStore {
     pub(super) db: Database,
+    pub(super) hosts: Vec<String>,
 }
 
 pub(super) fn bson_dt(ts: DateTime<Utc>) -> bson::DateTime {
@@ -132,7 +133,7 @@ pub(super) fn review_doc(review: &ReviewItem) -> Result<Document> {
     Ok(doc)
 }
 
-fn decode_review(mut doc: Document) -> Result<ReviewItem> {
+pub(super) fn decode_review(mut doc: Document) -> Result<ReviewItem> {
     let payload = doc.remove("payload").map(bson_to_json).transpose()?;
     let mut review: ReviewItem = from_bson_doc(doc)?;
     review.payload = payload.unwrap_or_default();
@@ -167,9 +168,12 @@ impl MongoStore {
         options
             .connect_timeout
             .get_or_insert(Duration::from_secs(5));
+        let mut hosts: Vec<_> = options.hosts.iter().map(ToString::to_string).collect();
+        hosts.sort();
         let client = Client::with_options(options)
             .map_err(|_| anyhow!("MongoDB startup: invalid client options (URL redacted)"))?;
         let store = Self {
+            hosts,
             db: client.database(&cfg.database),
         };
         store.db.run_command(doc! { "ping": 1 }).await.map_err(|_| {
@@ -323,7 +327,7 @@ impl MongoStore {
         self.append("episodes", e).await
     }
 
-    pub async fn episodes(&self) -> Result<Vec<Episode>> {
+    pub async fn all_episodes(&self) -> Result<Vec<Episode>> {
         self.scan("episodes").await
     }
 

@@ -41,7 +41,7 @@ pub(super) fn call(ts: DateTime<Utc>, cost_usd: f64) -> ModelCallRecord {
 
 pub(super) fn episode() -> Episode {
     Episode {
-        id: "e1".into(),
+        sources: Vec::new(), id: "e1".into(),
         ts: time(),
         participants: vec!["qq:8".into()],
         summary: "memory".into(),

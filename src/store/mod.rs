@@ -5,6 +5,7 @@ mod task;
 pub(crate) use task::{RECOVERY_NOTE, task_status_line};
 pub mod migrate;
 mod mongo;
+mod snapshot;
 
 #[cfg(test)]
 mod tests;
@@ -56,6 +57,8 @@ pub struct ModelCallRecord {
 /// Something that happened, distilled from messages. ns/scope come from the source chat, never the model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Episode {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
     pub id: String,
     pub ts: DateTime<Utc>,
     pub participants: Vec<String>,
@@ -349,6 +352,8 @@ pub struct TaskRecord {
     pub status_log: String,
     #[serde(default)]
     pub followups: Vec<TaskFollowup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_followups_sha256: Option<String>,
     #[serde(default)]
     pub current_round: u32,
     #[serde(default)]
@@ -427,6 +432,13 @@ impl Store {
         Self(Arc::new(StoreBackend::Mem(mem::MemStore::default())))
     }
 
+    pub async fn episodes(&self) -> Result<Vec<Episode>> {
+        let all = self.all_episodes().await?;
+        let archived: std::collections::HashSet<_> =
+            all.iter().flat_map(|e| e.sources.iter().cloned()).collect();
+        Ok(all.into_iter().filter(|e| !archived.contains(&e.id)).collect())
+    }
+
     store_methods! {
         fn tasks() -> Vec<TaskRecord>;
         fn task(id: &str) -> Option<TaskRecord>;
@@ -444,7 +456,7 @@ impl Store {
         #[cfg(test)]
         fn model_calls() -> Vec<ModelCallRecord>;
         fn append_episode(e: &Episode) -> ();
-        fn episodes() -> Vec<Episode>;
+        fn all_episodes() -> Vec<Episode>;
         fn persons() -> BTreeMap<String, Person>;
         fn save_person(p: &Person) -> ();
         fn append_audit(a: &AuditRecord) -> ();

@@ -12,8 +12,8 @@ pub use crate::store::{
 };
 
 #[derive(Deserialize)]
-struct BoardFile {
-    tasks: Vec<Task>,
+pub(crate) struct BoardFile {
+    pub(crate) tasks: Vec<Task>,
 }
 
 #[derive(Clone)]
@@ -33,7 +33,7 @@ fn slug(title: &str) -> String {
     if s.is_empty() { "task".into() } else { s }
 }
 
-fn validate_id(id: &str) -> Result<()> {
+pub(crate) fn validate_id(id: &str) -> Result<()> {
     use std::path::Component;
     anyhow::ensure!(
         !id.contains(['\\', '/', ':'])
@@ -59,8 +59,12 @@ impl Board {
                         validate_id(&task.id)?;
                     }
                     store.kv_set(IMPORT, false.into()).await?;
-                    for task in file.tasks {
+                    for mut task in file.tasks {
                         if store.task(&task.id).await?.is_none() {
+                            let path = work_dir.join("tasks").join(&task.id).join("followups.md");
+                            if path.try_exists()? {
+                                crate::store::migrate::import_followups(&mut task, &std::fs::read_to_string(path)?, &store.reviews().await?)?;
+                            }
                             store.save_task(&task).await?;
                         }
                     }
@@ -133,6 +137,7 @@ impl Board {
             threads: Vec::new(),
             status_log: "任务创建".into(),
             followups: Vec::new(),
+            legacy_followups_sha256: None,
             current_round: 0,
             last_verdict: None,
         };

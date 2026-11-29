@@ -1,7 +1,10 @@
 //! Convert legacy MongoDB records while AGLIbot is stopped.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+mod followups;
+pub(crate) use followups::import_followups;
 
 use anyhow::{Context, Result, bail, ensure};
 use mongodb::bson::{Bson, Document, doc};
@@ -55,30 +58,134 @@ async fn has_legacy_order_index(store: &MongoStore, name: &str) -> Result<bool> 
         .any(|name| name == "_order_1"))
 }
 
-pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<()> {
-    let mut apply = false;
-    let mut dry_run = false;
-    for arg in args {
-        match arg.to_str() {
-            Some("--apply") => apply = true,
-            Some("--dry-run") => dry_run = true,
-            _ => bail!("usage: aglibot migrate-bson [--dry-run | --apply]"),
-        }
+const HELP: &str = "aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --backup DIR | --restore DIR | --copy-to-empty DIR]
+--preflight is read-only: exit 0 ready, 3 migration needed, 1 error.
+--legacy-check requires legacy or empty storage. --restore replaces the configured database from its matching backup; --copy-to-empty restores to an empty database. Stop all writers for backup, apply and restore.";
+
+pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<i32> {
+    let args: Vec<_> = args.into_iter().collect();
+    if args == ["--help"] {
+        println!("{HELP}");
+        return Ok(0);
     }
-    ensure!(!(apply && dry_run), "choose either --dry-run or --apply");
+    let mode = args.first().map_or(Some("--dry-run"), |s| s.to_str());
+    let archive = matches!(mode, Some("--backup" | "--restore" | "--copy-to-empty"));
+    ensure!(
+        if archive {
+            args.len() == 2
+        } else {
+            args.len() <= 1
+                && matches!(
+                    mode,
+                    Some("--apply" | "--dry-run" | "--preflight" | "--legacy-check")
+                )
+        },
+        "{HELP}"
+    );
     let root = std::env::var_os("AGLI_ROOT")
         .map(PathBuf::from)
         .unwrap_or(std::env::current_dir()?);
     let cfg = Config::load(&root)?;
+    if let Ok(expected) = std::env::var("AGLI_EXPECT_DATABASE") {
+        ensure!(expected == cfg.runtime.mongo.database, "database mismatch");
+    }
     let store = MongoStore::connect(&cfg.runtime.mongo).await?;
+    if archive {
+        let dir = Path::new(&args[1]);
+        match mode {
+            Some("--backup") => super::snapshot::backup(&store, dir).await?,
+            _ => super::snapshot::restore(&store, dir, mode == Some("--restore")).await?,
+        }
+        return Ok(0);
+    }
+    if mode == Some("--legacy-check") {
+        for name in COLLECTIONS {
+            ensure!(
+                store
+                    .raw(name)
+                    .find_one(doc! {"record": {"$not": {"$type": "string"}}})
+                    .await?
+                    .is_none(),
+                "native records require legacy backup restoration"
+            );
+        }
+        ensure!(
+            !store
+                .db
+                .list_collection_names()
+                .await?
+                .iter()
+                .any(|s| s == "_counters" || s == "tasks"),
+            "native schema requires legacy backup restoration"
+        );
+        return Ok(0);
+    }
+    let needed = migrate(
+        &store,
+        &cfg.data_dir(),
+        &cfg.work_dir(),
+        mode == Some("--apply"),
+    )
+    .await?;
+    Ok(if needed && mode == Some("--preflight") {
+        3
+    } else {
+        0
+    })
+}
 
+async fn review_items(store: &MongoStore) -> Result<Vec<ReviewItem>> {
+    let mut cursor = store.raw("reviews").find(doc! {}).await?;
+    let mut items = Vec::new();
+    while cursor.advance().await? {
+        let doc = cursor.deserialize_current()?.to_document()?;
+        items.push(match doc.get_str("record") {
+            Ok(json) => serde_json::from_str(json)?,
+            Err(_) => super::mongo::decode_review(doc)?,
+        });
+    }
+    items.sort_by_key(|r| r.id);
+    for pair in items.windows(2).filter(|r| r[0].id == r[1].id) {
+        ensure!(
+            review_doc(&pair[0])? == review_doc(&pair[1])?,
+            "conflicting review IDs"
+        );
+    }
+    items.dedup_by_key(|r| r.id);
+    Ok(items)
+}
+
+// Compare the legacy source graph (including duplicate IDs) before and after conversion.
+async fn episode_graph(store: &MongoStore) -> Result<Vec<(String, Vec<String>)>> {
+    let mut cursor = store.raw("episodes").find(doc! {}).await?;
+    let mut graph = Vec::new();
+    while cursor.advance().await? {
+        let doc = cursor.deserialize_current()?.to_document()?;
+        let ep: Episode = match doc.get_str("record") {
+            Ok(json) => serde_json::from_str(json)?,
+            Err(_) => super::mongo::from_bson_doc(doc)?,
+        };
+        graph.push((ep.id, ep.sources));
+    }
+    graph.sort();
+    Ok(graph)
+}
+
+fn receipt(name: &str, values: &[impl serde::Serialize]) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let hash = Sha256::digest(serde_json::to_vec(values)?);
+    println!("{name} {} {hash:x}", values.len());
+    Ok(())
+}
+
+async fn migrate(store: &MongoStore, data: &Path, work: &Path, apply: bool) -> Result<bool> {
     let mind_state = if store
         .raw("kv")
         .find_one(doc! { "_id": MIND_STATE_KEY })
         .await?
         .is_none()
     {
-        let path = cfg.data_dir().join("state").join("state.json");
+        let path = data.join("state").join("state.json");
         match tokio::fs::read(&path).await {
             Ok(bytes) => {
                 let state: serde_json::Value = serde_json::from_slice(&bytes)
@@ -102,29 +209,72 @@ pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<()> {
             "BSON migration dry run"
         }
     );
+    let mut needed = has_legacy_schema(store).await? || mind_state.is_some();
     for &name in COLLECTIONS {
-        let count = convert_collection(&store, name, false).await?;
+        let count = convert_collection(store, name, false).await?;
+        needed |= count > 0;
         println!("{name}: {count} legacy document(s)");
     }
-    let max_id = max_review_id(&store).await?;
+    let reviews = review_items(store).await?;
+    let tasks = followups::plan(store, work, &reviews).await?;
+    needed |= !tasks.is_empty();
+    let names = store.db.list_collection_names().await?;
+    for &name in LEGACY_ORDERED {
+        if names.iter().any(|s| s == name) {
+            needed |= has_legacy_order_index(store, name).await?;
+        }
+    }
+    let max_id = i64::try_from(reviews.last().map_or(0, |r| r.id))?;
     println!("Highest existing review ID: {max_id}");
     println!(
         "Import mind_state from state.json: {}",
         mind_state.is_some()
     );
 
+    let graph = episode_graph(store).await?;
+    let archived: std::collections::HashSet<_> =
+        graph.iter().flat_map(|(_, sources)| sources).collect();
+    receipt("episode_graph", &graph)?;
+    receipt(
+        "active_episode_ids",
+        &graph
+            .iter()
+            .map(|e| &e.0)
+            .filter(|id| !archived.contains(id))
+            .collect::<Vec<_>>(),
+    )?;
+    receipt(
+        "review_fields",
+        &reviews
+            .iter()
+            .map(|r| (r.id, r.category, r.status, &r.payload, &r.verdict))
+            .collect::<Vec<_>>(),
+    )?;
+    receipt(
+        "open_widen_ids",
+        &reviews
+            .iter()
+            .filter(|r| {
+                r.category == super::ReviewCategory::Widen && r.status == super::ReviewStatus::Open
+            })
+            .map(|r| r.id)
+            .collect::<Vec<_>>(),
+    )?;
     if apply {
         // Legacy unique indexes reject multiple replacement documents without an _order field.
-        let names = store.db.list_collection_names().await?;
+        for task in &tasks {
+            store.save_task(task).await?;
+            receipt("imported_followups", &task.followups)?;
+        }
         for &name in LEGACY_ORDERED {
             if names.iter().any(|existing| existing == name)
-                && has_legacy_order_index(&store, name).await?
+                && has_legacy_order_index(store, name).await?
             {
                 store.collection(name).drop_index("_order_1").await?;
             }
         }
         for &name in COLLECTIONS {
-            convert_collection(&store, name, true).await?;
+            convert_collection(store, name, true).await?;
         }
         store
             .collection("_counters")
@@ -147,9 +297,33 @@ pub async fn run(args: impl IntoIterator<Item = OsString>) -> Result<()> {
         }
         store.init().await?;
         store.collection("_store_counters").drop().await?;
+        ensure!(
+            graph == episode_graph(store).await?,
+            "episode graph verification failed"
+        );
+        for task in &tasks {
+            let saved = store
+                .task(&task.id)
+                .await?
+                .context("missing imported task")?;
+            ensure!(
+                to_bson_doc(&saved, None)? == to_bson_doc(task, None)?,
+                "task verification failed"
+            );
+        }
+        let after = review_items(store).await?;
+        ensure!(
+            after.len() == reviews.len()
+                && reviews.iter().zip(after).all(|(a, b)| a.id == b.id
+                    && a.category == b.category
+                    && a.status == b.status
+                    && a.payload == b.payload
+                    && a.verdict == b.verdict),
+            "review verification failed"
+        );
         println!("BSON migration applied");
     }
-    Ok(())
+    Ok(needed)
 }
 
 async fn convert_collection(store: &MongoStore, name: &str, apply: bool) -> Result<u64> {
@@ -193,24 +367,6 @@ async fn convert_collection(store: &MongoStore, name: &str, apply: bool) -> Resu
         count += 1;
     }
     Ok(count)
-}
-
-async fn max_review_id(store: &MongoStore) -> Result<i64> {
-    let mut cursor = store.raw("reviews").find(doc! {}).await?;
-    let mut max_id = 0;
-    while cursor.advance().await? {
-        let doc = cursor.deserialize_current()?.to_document()?;
-        let id = match doc.get_str("record") {
-            Ok(json) => i64::try_from(serde_json::from_str::<ReviewItem>(json)?.id)?,
-            Err(_) => match doc.get("id") {
-                Some(Bson::Int64(id)) => *id,
-                Some(Bson::Int32(id)) => i64::from(*id),
-                _ => bail!("invalid native review ID"),
-            },
-        };
-        max_id = max_id.max(id);
-    }
-    Ok(max_id)
 }
 
 fn convert(name: &str, legacy: &Document) -> Result<Document> {
@@ -268,6 +424,129 @@ mod tests {
     }
 
     #[test]
+    fn ambiguous_followup_receipts_stay_pending() -> Result<()> {
+        let mut task: super::super::TaskRecord = serde_json::from_value(serde_json::json!({
+            "id":"old", "title":"fixture", "kind":"research", "status":"done",
+            "requester":"owner", "created":time(), "updated":time()
+        }))?;
+        let text = "unattributed\n- 11-01 08:10 补充（qq / chat / 1）：多字节\n";
+        let mut receipt = review().with_id(1);
+        receipt.category = super::super::ReviewCategory::Verify;
+        receipt.payload = serde_json::json!({"task_id":"old", "reviewed_followups_bytes":text.len()-2, "work_round":1});
+        assert!(import_followups(&mut task, text, &[receipt])?);
+        assert_eq!(task.unconsumed_followups().len(), 2);
+        assert!(!import_followups(&mut task, text, &[])?);
+        assert!(import_followups(&mut task, "changed", &[]).is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires isolated AGLI_TEST_MONGO_URL"]
+    async fn legacy_release_roundtrip() -> Result<()> {
+        use crate::config::MongoCfg;
+        use crate::store::{ReviewCategory, ReviewStatus, Store, StoreBackend};
+        use std::sync::Arc;
+        let url = std::env::var("AGLI_TEST_MONGO_URL")?;
+        let port: u16 = url
+            .strip_prefix("mongodb://127.0.0.1:")
+            .context("expected loopback port")?
+            .parse()?;
+        ensure!(port != 27017 && port != 0, "use isolated mongod");
+        let cfg = MongoCfg {
+            url: Some(url),
+            database: format!("test_{}", ObjectId::new()),
+            ..Default::default()
+        };
+        let mongo = MongoStore::connect(&cfg).await?;
+        let root = PathBuf::from("target").join(&cfg.database);
+        let dir = root.join("tasks/old");
+        std::fs::create_dir_all(&dir)?;
+        let first = "- 11-01 08:10 补充（qq / chat / 1）：方案 A\n第二行\n";
+        let second = "- 11-01 08:11 补充（qq / chat / 无消息编号）：方案 B\n";
+        std::fs::write(dir.join("followups.md"), format!("{first}{second}"))?;
+        std::fs::write(
+            root.join("board.yaml"),
+            "tasks: [{id: old, title: t, kind: research, status: active, requester: owner, created: '2026-11-01T00:00:00Z', updated: '2026-11-02T00:00:00Z'}]",
+        )?;
+        let original = episode();
+        let mut summary = episode();
+        summary.id = "archive".into();
+        summary.sources.push(original.id.clone());
+        mongo
+            .collection("episodes")
+            .insert_many([wrap(ObjectId::new(), &original), wrap("archive", &summary)])
+            .await?;
+        let expected_active = [summary.id.clone()];
+        let mut old_reviews = Vec::new();
+        for (i, (category, status)) in [
+            (ReviewCategory::Widen, ReviewStatus::Open),
+            (ReviewCategory::Act, ReviewStatus::Approved),
+            (ReviewCategory::Verify, ReviewStatus::Closed),
+            (ReviewCategory::Evolve, ReviewStatus::Rejected),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut item = review().with_id(i as u64 + 1);
+            item.category = category;
+            item.status = status;
+            if category == ReviewCategory::Verify {
+                item.payload = serde_json::json!({"task_id":"old", "reviewed_followups_bytes": first.len(), "work_round":2});
+            }
+            mongo
+                .collection("reviews")
+                .insert_one(wrap(item.id.to_string(), &item))
+                .await?;
+            old_reviews.push(item);
+        }
+        mongo
+            .collection("messages")
+            .create_index(
+                mongodb::IndexModel::builder()
+                    .keys(doc! {"_order":1})
+                    .options(
+                        mongodb::options::IndexOptions::builder()
+                            .unique(true)
+                            .build(),
+                    )
+                    .build(),
+            )
+            .await?;
+        let backup = root.join("backup");
+        super::super::snapshot::backup(&mongo, &backup).await?;
+        assert!(migrate(&mongo, &root, &root, false).await?);
+        assert!(mongo.tasks().await?.is_empty());
+        for _ in 0..2 {
+            migrate(&mongo, &root, &root, true).await?;
+            assert!(!migrate(&mongo, &root, &root, false).await?);
+            let store = Store(Arc::new(StoreBackend::Mongo(mongo.clone())));
+            assert_eq!(
+                store
+                    .episodes()
+                    .await?
+                    .iter()
+                    .map(|e| e.id.clone())
+                    .collect::<Vec<_>>(),
+                expected_active
+            );
+            assert_eq!(store.all_episodes().await?.len(), 2);
+            let task = store.task("old").await?.unwrap();
+            assert_eq!(task.followups.len(), 2);
+            assert_eq!(task.followups[0].consumed_round, Some(2));
+            assert_eq!(task.followups[0].body, "方案 A\n第二行");
+            assert_eq!(task.unconsumed_followups()[0].body, "方案 B");
+            assert_eq!(
+                serde_json::to_value(store.reviews().await?)?,
+                serde_json::to_value(&old_reviews)?
+            );
+        }
+        super::super::snapshot::restore(&mongo, &backup, true).await?;
+        assert!(migrate(&mongo, &root, &root, false).await?);
+        mongo.db.drop().await?;
+        Ok(())
+    }
+
+    #[test]
     fn migrates_append_only_records_with_original_ids() -> Result<()> {
         let id = ObjectId::new();
         let doc = native("messages", wrap(id, &message("group/qq:7", "text", time())))?;
@@ -281,7 +560,7 @@ mod tests {
         let doc = native("episodes", wrap(id, &legacy))?;
         assert_eq!(doc.get_object_id("_id")?, id);
         assert_eq!(doc.get_datetime("ts")?, &bson_dt(time()));
-        assert!(!doc.contains_key("sources"));
+        assert_eq!(doc.get_array("sources")?, &[Bson::String("old".into())]);
 
         let doc = native("model_calls", wrap(id, &call(time(), 0.5)))?;
         assert_eq!(doc.get_datetime("ts")?, &bson_dt(time()));

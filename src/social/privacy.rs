@@ -116,7 +116,7 @@ mod tests {
 
     fn episode(id: &str, ns: &str, scope: Scope, who: &str, text: &str) -> Episode {
         Episode {
-            id: id.into(),
+            sources: Vec::new(), id: id.into(),
             ts: Utc::now(),
             participants: vec![who.into()],
             summary: text.into(),

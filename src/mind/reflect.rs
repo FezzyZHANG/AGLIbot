@@ -146,6 +146,7 @@ async fn extract_messages(
         let id = format!("{}-{}-{i}", ns, last.ts.timestamp_millis());
         let participants = e.participants.into_iter().filter(|p| ids.contains(p)).collect();
         let episode = Episode {
+            sources: Vec::new(),
             id,
             ts: last.ts,
             participants,
@@ -307,7 +308,7 @@ mod tests {
     fn now() -> DateTime<Utc> { "2026-11-01T00:00:00Z".parse().unwrap() }
 
     fn old_episode(id: &str, ns: &str, scope: Scope) -> Episode {
-        Episode { id: id.into(), ts: now() - chrono::Duration::days(60), participants: vec![id.into()],
+        Episode { sources: Vec::new(), id: id.into(), ts: now() - chrono::Duration::days(60), participants: vec![id.into()],
             summary: format!("event {id}"), emotion: String::new(), salience: 0.1,
             ns: ns.parse().unwrap(), scope }
     }

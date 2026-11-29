@@ -31,7 +31,7 @@ async fn frame_reads_episodes_appended_through_a_store_clone() {
     let before = bot.frame(&ctx, 0, "").await.unwrap();
     assert!(!before.0.contains("fresh memory"));
     bot.store.clone().append_episode(&Episode {
-        id: "fresh".into(), ts: Utc::now(), participants: vec![],
+        sources: Vec::new(), id: "fresh".into(), ts: Utc::now(), participants: vec![],
         summary: "fresh memory".into(), emotion: String::new(), salience: 0.5,
         ns: ctx.ns.clone(), scope: Scope::Public,
     }).await.unwrap();

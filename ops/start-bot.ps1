@@ -6,11 +6,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $rt = (Resolve-Path -LiteralPath $Runtime).Path
-$cfg = Get-Content -Raw -LiteralPath (Join-Path $rt 'runtime.json') | ConvertFrom-Json
+$cfg = Get-Content -Encoding UTF8 -Raw -LiteralPath (Join-Path $rt 'runtime.json') | ConvertFrom-Json
 $current = Join-Path $rt 'data\logs\current.json'
 
 $releasePath = Join-Path $rt 'data\release.json'
-$release = Get-Content -Raw -LiteralPath $releasePath | ConvertFrom-Json
+$release = Get-Content -Encoding UTF8 -Raw -LiteralPath $releasePath | ConvertFrom-Json
 if (-not $release.exe -or -not (Test-Path -LiteralPath $release.exe -PathType Leaf)) {
     throw "release executable is missing: $($release.exe)"
 }
@@ -18,7 +18,7 @@ $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $release.exe).Hash.ToLower()
 if ($sha -ne $release.exe_sha256) { throw "release executable changed since it was recorded: $($release.exe)" }
 
 if ($Restart -and (Test-Path -LiteralPath $current)) {
-    $old = Get-Content -Raw -LiteralPath $current | ConvertFrom-Json
+    $old = Get-Content -Encoding UTF8 -Raw -LiteralPath $current | ConvertFrom-Json
     $proc = Get-Process -Id $old.pid -ErrorAction SilentlyContinue
     if ($proc -and $proc.Name -eq 'aglibot') {
         if ($proc.Path -ne $old.exe) { throw "pid $($old.pid) runs $($proc.Path), not the recorded $($old.exe); stop it explicitly" }
@@ -35,7 +35,7 @@ if ($Restart -and (Test-Path -LiteralPath $current)) {
 if (Get-CimInstance Win32_Process -Filter "Name='aglibot.exe'" | Where-Object { $_.CommandLine -notlike '*stickers-web*' }) { throw 'AGLI is already running; stop the intended instance explicitly before another start.' }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $rt 'data\logs') | Out-Null
-$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$stamp = [Guid]::NewGuid().ToString('N')
 $out = Join-Path $rt "data\logs\bot-$stamp.out.log"
 $err = Join-Path $rt "data\logs\bot-$stamp.err.log"
 # WMI starts the bot outside the caller's process tree, so it survives the shell (and Claude Code) that ran this.
