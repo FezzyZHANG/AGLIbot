@@ -15,7 +15,7 @@
 | Write-Durable、snapshot.rs 中的 write_synced | `4096`、`$temp.previous`、`complete`、`manifest.bson`、`manifest.sha256` | 4096 为文件流缓冲区字节数；写透和 Flush(true) 或 sync_all 承担当盘持久化。替换使用同目录临时文件与临时旧副本。 |
 | rehearse-migration.ps1、migrate.rs | `migrate-bson --help`、`--preflight`、`--copy-to-empty`、`rehearse-startup`、`--check-rehearsal-layout`、`AGLI_*`、`MONGO_*`、`data`、`work`、`mind` | 空根能力检查屏蔽继承的运行时与数据库环境。布局命令使用应用配置解析器，在连接前检查三个目录。 |
 | migrate.rs、snapshot.rs、followups.rs | `admin`、`local`、`config`、`listIndexes`、`_id`、`record`、`reviews`、`kv`、`{name}: {count} legacy / {total} physical`、`ts`、本年及年份 ±1 | Mongo 系统库禁用，索引命令使用驱动游标。旧审查逐字节比较 record 的源 JSON，原生记录比较去掉物理键的 BSON。审查回执的时间单位为毫秒。月份识别采用本地时间，取与任务创建时间最接近的有效候选年。 |
-| ops/tests/release-review.ps1、tests/migration_cli.rs、Rust 的测试模块 | 仅测试。基线 `26acd5a`，临时前缀 `rr-` 和八位 GUID，`fixture.exe`、`PROBE_TRACE`、`PROBE_CASE`、`MONGO_FIXTURE`、`fixture`、`alternate`、`invalid`、`unused`、`fixture-private-error`、PID 31/32/41/42、端口 8888、退出码 7/8/9、`fixture_key_1`、`prepareUnique`、跨年样本 2026/2027 | 全部用于故障注入、观测探针或确定性的断言。场景名及结果在[复审报告](release-review-followup.md)中。 |
+| ops/tests/release-review.ps1、tests/migration_cli.rs、Rust 的测试模块 | 仅测试。基线 `26acd5a`，临时前缀 `rr-` 和八位 GUID，`fixture.exe`、`PROBE_TRACE`、`PROBE_CASE`、`MONGO_FIXTURE`、`fixture`、`alternate`、`invalid`、`unused`、`fixture-private-error`、PID 31/32/41/42/52、端口 8888、退出码 7/8/9、`fixture_key_1`、`prepareUnique`、跨年样本 2026/2027 | 全部用于故障注入、观测探针或确定性的断言。final-replaced、replacement HTTP 和 PID 52 模拟同一启动器替换贴纸子进程。场景名及结果在[复审报告](release-review-followup.md)中。 |
 
 ### 完整 HELP 文本
 
@@ -104,14 +104,14 @@ aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --che
 | 153 | <code>2</code> | 运维或存储协议 |
 | 156 | <code>"$phase $code"</code> | 运维或存储协议 |
 | 157 | <code>"$phase failed ($code)"</code> | 运维或存储协议 |
-| 165 | <code>"ProcessId=$($bot.pid)"</code> | 运维或存储协议 |
-| 166 | <code>"ProcessId=$($page.pid)"</code> | 运维或存储协议 |
-| 171 | <code>'final service verification failed'</code> | 运维或存储协议 |
-| 177 | <code>'missing had_previous in checkpoint'</code> | 运维或存储协议 |
-| 183 | <code>'complete'</code> | 运维或存储协议 |
-| 184 | <code>'prepared'</code> · <code>'backup'</code> · <code>'restarting-old'</code> · <code>'incomplete checkpoint'</code> | 运维或存储协议 |
-| 185 | <code>'restoring'</code> | 运维或存储协议 |
-| 187 | <code>'restore'</code> · <code>'--restore'</code> | 运维或存储协议 |
+| 168 | <code>'final service verification failed'</code> | 运维或存储协议 |
+| 169 | <code>"ProcessId=$($bot.pid)"</code> | 运维或存储协议 |
+| 170 | <code>"ProcessId=$($child.ProcessId)"</code> | 运维或存储协议 |
+| 186 | <code>'missing had_previous in checkpoint'</code> | 运维或存储协议 |
+| 192 | <code>'complete'</code> | 运维或存储协议 |
+| 193 | <code>'prepared'</code> · <code>'backup'</code> · <code>'restarting-old'</code> · <code>'incomplete checkpoint'</code> | 运维或存储协议 |
+| 194 | <code>'restoring'</code> | 运维或存储协议 |
+| 196 | <code>'restore'</code> · <code>'--restore'</code> | 运维或存储协议 |
 
 ### ops/start-bot.ps1
 
@@ -125,45 +125,6 @@ aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --che
 | 首次新增行 | 值 | 归属 |
 |---:|---|---|
 | 10 | <code>'release-transaction.ps1'</code> | 运维或存储协议 |
-
-### src/store/migrate.rs
-
-| 首次新增行 | 值 | 归属 |
-|---:|---|---|
-| 86 | <code>"--check-rehearsal-layout"</code> | 运维或存储协议 |
-| 102 | <code>"data"</code> | 运维或存储协议 |
-| 103 | <code>"work"</code> | 运维或存储协议 |
-| 104 | <code>"mind"</code> | 运维或存储协议 |
-| 105 | <code>"unsupported rehearsal directory layout"</code> | 运维或存储协议 |
-| 156 | <code>"admin"</code> · <code>"local"</code> · <code>"config"</code> | 运维或存储协议 |
-| 157 | <code>"reserved database"</code> | 运维或存储协议 |
-| 265 | <code>"{name}: {count} legacy / {total} physical"</code> | 运维或存储协议 |
-| 364 | <code>"unexpected duplicate reviews"</code> | 运维或存储协议 |
-| 375 | <code>"physical document count changed in {name}"</code> | 运维或存储协议 |
-| 501 | <code>2026</code> · <code>12</code> · <code>31</code> · <code>"01-01"</code> · <code>2027</code> | 仅测试 |
-| 502 | <code>"12-31"</code> | 仅测试 |
-| 506 | <code>8</code> · <code>10</code> | 仅测试 |
-| 511 | <code>"x"</code> | 仅测试 |
-| 515 | <code>"- {date} 08:10 补充（qq / chat / 1）：x\n"</code> | 仅测试 |
-| 653 | <code>"duplicate"</code> | 仅测试 |
-| 654 | <code>7_i64</code> | 仅测试 |
-| 656 | <code>"{json} "</code> | 仅测试 |
-| 667 | <code>"$set"</code> | 仅测试 |
-| 678 | <code>"one"</code> · <code>"two"</code> | 仅测试 |
-| 685 | <code>"physical document count"</code> | 仅测试 |
-| 691 | <code>"fixture_key"</code> | 仅测试 |
-| 698 | <code>"collMod"</code> · <code>"index"</code> · <code>"name"</code> · <code>"fixture_key_1"</code> · <code>"prepareUnique"</code> | 仅测试 |
-| 701 | <code>"unsupported-index"</code> | 仅测试 |
-| 707 | <code>"unrepresented listIndexes field"</code> | 仅测试 |
-
-### src/store/snapshot.rs
-
-| 首次新增行 | 值 | 归属 |
-|---:|---|---|
-| 61 | <code>"unrepresented listIndexes field"</code> | 运维或存储协议 |
-| 85 | <code>"listIndexes"</code> | 运维或存储协议 |
-| 217 | <code>"v"</code> · <code>2</code> · <code>"key"</code> · <code>"name"</code> · <code>"n_1"</code> | 仅测试 |
-| 219 | <code>"prepareUnique"</code> | 仅测试 |
 
 ### ops/tests/release-review.ps1
 
@@ -189,7 +150,7 @@ aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --che
 | 42 | <code>"26acd5a:ops/$name"</code> | 仅测试 |
 | 43 | <code>'missing baseline'</code> | 仅测试 |
 | 45 | <code>"ops\$name"</code> | 仅测试 |
-| 48 | <code>'marker'</code> · <code>'start-bot'</code> · <code>'start-page'</code> · <code>'page-fails'</code> · <code>'final-fails'</code> · <code>'final-port'</code> · <code>'final-image'</code> · <code>'interrupted-backup'</code> · <code>'old-hash'</code> · <code>'previous-lost'</code> · <code>'ambient'</code> · <code>'pin'</code> · <code>'bare-native'</code> · <code>'custom-layout'</code> · <code>'other-bot'</code> · <code>'stderr'</code> · <code>'brackets'</code> · <code>'double-failure'</code> · <code>'wrong-exe'</code> · <code>'success'</code> | 仅测试 |
+| 48 | <code>'marker'</code> · <code>'start-bot'</code> · <code>'start-page'</code> · <code>'page-fails'</code> · <code>'final-fails'</code> · <code>'final-port'</code> · <code>'final-image'</code> · <code>'final-replaced'</code> · <code>'interrupted-backup'</code> · <code>'old-hash'</code> · <code>'previous-lost'</code> · <code>'ambient'</code> · <code>'pin'</code> · <code>'bare-native'</code> · <code>'custom-layout'</code> · <code>'other-bot'</code> · <code>'stderr'</code> · <code>'brackets'</code> · <code>'double-failure'</code> · <code>'wrong-exe'</code> · <code>'success'</code> | 仅测试 |
 | 53 | <code>"root [$v]"</code> · <code>"root $v"</code> | 仅测试 |
 | 54 | <code>"$scenario\$folder"</code> | 仅测试 |
 | 55 | <code>"$scenario-$v.log"</code> | 仅测试 |
@@ -231,43 +192,84 @@ aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --che
 | 130 | <code>"Name='aglibot.exe'"</code> | 仅测试 |
 | 131 | <code>'unrelated\aglibot.exe'</code> · <code>'bot'</code> | 仅测试 |
 | 133 | <code>'^(ParentProcessId&#124;ProcessId)=(\d+)$'</code> | 仅测试 |
-| 135 | <code>31</code> · <code>32</code> · <code>41</code> · <code>42</code> | 仅测试 |
+| 135 | <code>31</code> · <code>32</code> · <code>41</code> · <code>42</code> · <code>52</code> | 仅测试 |
 | 136 | <code>'ProcessId=32'</code> | 仅测试 |
-| 139 | <code>'ProcessId=31'</code> · <code>'wrong.exe'</code> | 仅测试 |
-| 144 | <code>'fixture launcher reached'</code> | 仅测试 |
-| 147 | <code>'bot-ready'</code> | 仅测试 |
-| 150 | <code>200</code> | 仅测试 |
-| 155 | <code>'data\release.json'</code> | 仅测试 |
-| 157 | <code>'page'</code> | 仅测试 |
-| 158 | <code>"$role $($release.commit)"</code> | 仅测试 |
-| 159 | <code>'fixture page failure'</code> | 仅测试 |
-| 160 | <code>'ready.log'</code> | 仅测试 |
-| 161 | <code>'AGLI is up'</code> | 仅测试 |
-| 163 | <code>8888</code> | 仅测试 |
-| 164 | <code>'stickers-web.json'</code> · <code>'current.json'</code> | 仅测试 |
-| 165 | <code>"data\logs\$name"</code> | 仅测试 |
-| 172 | <code>"$Root-copy"</code> | 仅测试 |
-| 179 | <code>'deploy-backups'</code> | 仅测试 |
-| 180 | <code>'previous.json'</code> | 仅测试 |
-| 181 | <code>'complete'</code> | 仅测试 |
-| 183 | <code>'checkpoint.json'</code> | 仅测试 |
-| 184 | <code>'missing material evidence'</code> | 仅测试 |
-| 185 | <code>'backup'</code> | 仅测试 |
-| 200 | <code>'*unfinished deployment*'</code> · <code>'bot target'</code> | 仅测试 |
-| 201 | <code>'*-Rollback*'</code> | 仅测试 |
-| 202 | <code>'*already running*'</code> | 仅测试 |
-| 203 | <code>'*page failure*'</code> · <code>'bot old'</code> | 仅测试 |
-| 204 | <code>'--restore'</code> · <code>'*incomplete checkpoint*'</code> | 仅测试 |
-| 206 | <code>'*SHA-256 mismatch*'</code> | 仅测试 |
-| 208 | <code>'*MONGO_*'</code> · <code>'--apply'</code> | 仅测试 |
-| 209 | <code>'--preflight fixture '</code> | 仅测试 |
-| 210 | <code>'*native target lacks*'</code> | 仅测试 |
-| 211 | <code>'--check-rehearsal-layout'</code> · <code>'--backup'</code> | 仅测试 |
-| 212 | <code>'*unsupported rehearsal*'</code> · <code>"--backup fixture $Root"</code> | 仅测试 |
-| 216 | <code>'*preflight failed (7)*'</code> · <code>'maintenance.log'</code> | 仅测试 |
-| 220 | <code>'*apply failed (8)*restore failed (9)*'</code> · <code>'*(9)*'</code> · <code>'*(8)*'</code> | 仅测试 |
-| 221 | <code>'page target'</code> | 仅测试 |
-| 223 | <code>"unexpected $Version $Case outcome [$errorText] trace [$trace]"</code> | 仅测试 |
+| 139 | <code>'bot-ready'</code> | 仅测试 |
+| 143 | <code>'ProcessId=31'</code> · <code>'wrong.exe'</code> | 仅测试 |
+| 148 | <code>'fixture launcher reached'</code> | 仅测试 |
+| 156 | <code>"replacement HTTP"</code> | 仅测试 |
+| 158 | <code>200</code> | 仅测试 |
+| 164 | <code>'data\release.json'</code> | 仅测试 |
+| 166 | <code>'page'</code> | 仅测试 |
+| 167 | <code>"$role $($release.commit)"</code> | 仅测试 |
+| 168 | <code>'fixture page failure'</code> | 仅测试 |
+| 169 | <code>'ready.log'</code> | 仅测试 |
+| 170 | <code>'AGLI is up'</code> | 仅测试 |
+| 172 | <code>8888</code> | 仅测试 |
+| 173 | <code>'stickers-web.json'</code> · <code>'current.json'</code> | 仅测试 |
+| 174 | <code>"data\logs\$name"</code> | 仅测试 |
+| 181 | <code>"$Root-copy"</code> | 仅测试 |
+| 188 | <code>'deploy-backups'</code> | 仅测试 |
+| 189 | <code>'previous.json'</code> | 仅测试 |
+| 190 | <code>'complete'</code> | 仅测试 |
+| 192 | <code>'checkpoint.json'</code> | 仅测试 |
+| 193 | <code>'missing material evidence'</code> | 仅测试 |
+| 194 | <code>'backup'</code> | 仅测试 |
+| 209 | <code>'*unfinished deployment*'</code> · <code>'bot target'</code> | 仅测试 |
+| 210 | <code>'*-Rollback*'</code> | 仅测试 |
+| 211 | <code>'*already running*'</code> | 仅测试 |
+| 212 | <code>'*page failure*'</code> · <code>'bot old'</code> | 仅测试 |
+| 213 | <code>'--restore'</code> · <code>'*incomplete checkpoint*'</code> | 仅测试 |
+| 215 | <code>'replacement HTTP'</code> · <code>'logs\stickers-web.json'</code> | 仅测试 |
+| 216 | <code>'*SHA-256 mismatch*'</code> | 仅测试 |
+| 218 | <code>'*MONGO_*'</code> · <code>'--apply'</code> | 仅测试 |
+| 219 | <code>'--preflight fixture '</code> | 仅测试 |
+| 220 | <code>'*native target lacks*'</code> | 仅测试 |
+| 221 | <code>'--check-rehearsal-layout'</code> · <code>'--backup'</code> | 仅测试 |
+| 222 | <code>'*unsupported rehearsal*'</code> · <code>"--backup fixture $Root"</code> | 仅测试 |
+| 226 | <code>'*preflight failed (7)*'</code> · <code>'maintenance.log'</code> | 仅测试 |
+| 230 | <code>'*apply failed (8)*restore failed (9)*'</code> · <code>'*(9)*'</code> · <code>'*(8)*'</code> | 仅测试 |
+| 231 | <code>'page target'</code> | 仅测试 |
+| 233 | <code>"unexpected $Version $Case outcome [$errorText] trace [$trace]"</code> | 仅测试 |
+
+### src/store/migrate.rs
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 86 | <code>"--check-rehearsal-layout"</code> | 运维或存储协议 |
+| 102 | <code>"data"</code> | 运维或存储协议 |
+| 103 | <code>"work"</code> | 运维或存储协议 |
+| 104 | <code>"mind"</code> | 运维或存储协议 |
+| 105 | <code>"unsupported rehearsal directory layout"</code> | 运维或存储协议 |
+| 156 | <code>"admin"</code> · <code>"local"</code> · <code>"config"</code> | 运维或存储协议 |
+| 157 | <code>"reserved database"</code> | 运维或存储协议 |
+| 265 | <code>"{name}: {count} legacy / {total} physical"</code> | 运维或存储协议 |
+| 364 | <code>"unexpected duplicate reviews"</code> | 运维或存储协议 |
+| 375 | <code>"physical document count changed in {name}"</code> | 运维或存储协议 |
+| 501 | <code>2026</code> · <code>12</code> · <code>31</code> · <code>"01-01"</code> · <code>2027</code> | 仅测试 |
+| 502 | <code>"12-31"</code> | 仅测试 |
+| 506 | <code>8</code> · <code>10</code> | 仅测试 |
+| 511 | <code>"x"</code> | 仅测试 |
+| 515 | <code>"- {date} 08:10 补充（qq / chat / 1）：x\n"</code> | 仅测试 |
+| 653 | <code>"duplicate"</code> | 仅测试 |
+| 654 | <code>7_i64</code> | 仅测试 |
+| 656 | <code>"{json} "</code> | 仅测试 |
+| 667 | <code>"$set"</code> | 仅测试 |
+| 678 | <code>"one"</code> · <code>"two"</code> | 仅测试 |
+| 685 | <code>"physical document count"</code> | 仅测试 |
+| 691 | <code>"fixture_key"</code> | 仅测试 |
+| 698 | <code>"collMod"</code> · <code>"index"</code> · <code>"name"</code> · <code>"fixture_key_1"</code> · <code>"prepareUnique"</code> | 仅测试 |
+| 701 | <code>"unsupported-index"</code> | 仅测试 |
+| 707 | <code>"unrepresented listIndexes field"</code> | 仅测试 |
+
+### src/store/snapshot.rs
+
+| 首次新增行 | 值 | 归属 |
+|---:|---|---|
+| 61 | <code>"unrepresented listIndexes field"</code> | 运维或存储协议 |
+| 85 | <code>"listIndexes"</code> | 运维或存储协议 |
+| 217 | <code>"v"</code> · <code>2</code> · <code>"key"</code> · <code>"name"</code> · <code>"n_1"</code> | 仅测试 |
+| 219 | <code>"prepareUnique"</code> | 仅测试 |
 
 ### tests/migration_cli.rs
 

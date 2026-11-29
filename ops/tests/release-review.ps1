@@ -45,7 +45,7 @@ class Fixture {
             } else { [IO.File]::Copy((Join-Path $repo "ops\$name"), $dst) }
         }
     }
-    $cases = 'marker','start-bot','start-page','page-fails','final-fails','final-port','final-image','interrupted-backup','old-hash','previous-lost','ambient','pin','bare-native','custom-layout','other-bot','stderr','brackets','double-failure','wrong-exe','success'
+    $cases = 'marker','start-bot','start-page','page-fails','final-fails','final-port','final-image','final-replaced','interrupted-backup','old-hash','previous-lost','ambient','pin','bare-native','custom-layout','other-bot','stderr','brackets','double-failure','wrong-exe','success'
     $failures = @()
     foreach ($scenario in $cases) {
         $passed = $true
@@ -132,10 +132,14 @@ function Get-CimInstance {
     }
     if ($Filter -match '^(ParentProcessId|ProcessId)=(\d+)$') {
         $n = [int]$Matches[2]
-        if ($n -notin 31,32,41,42) { return }
+        if ($n -notin 31,32,41,42,52) { return }
         if ($Case -eq 'final-fails' -and $Filter -eq 'ProcessId=32') { return }
         $release = ReadJson $pointerPath
-        $page = $n -in 32,42
+        $page = $n -in 32,42,52
+        if ($Case -eq 'final-replaced' -and [IO.File]::Exists($markerPath) -and (ReadJson $markerPath).phase -eq 'bot-ready') {
+            if ($n -eq 32) { return }
+            if ($n -in 42,52) { return [pscustomobject]@{ExecutablePath=$release.stickers_web_exe;ProcessId=52} }
+        }
         if ($Case -eq 'final-image' -and $Filter -eq 'ProcessId=31') { return [pscustomobject]@{ExecutablePath='wrong.exe';ProcessId=31} }
         $path = if ($page -and $release.stickers_web_exe) { $release.stickers_web_exe } else { $release.exe }
         return [pscustomobject]@{ExecutablePath=$path;ProcessId=$(if ($page){32}else{31})}
@@ -147,7 +151,12 @@ function Get-NetTCPConnection {
     if ($Case -eq 'final-port' -and [IO.File]::Exists($markerPath) -and (ReadJson $markerPath).phase -eq 'bot-ready') { return }
     $true
 }
-function Invoke-WebRequest { @{StatusCode=200} }
+function Invoke-WebRequest {
+    if ($Case -eq 'final-replaced' -and [IO.File]::Exists($markerPath) -and (ReadJson $markerPath).phase -eq 'bot-ready') {
+        [IO.File]::AppendAllText($env:PROBE_TRACE,"replacement HTTP" + [Environment]::NewLine)
+    }
+    @{StatusCode=200}
+}
 
 if ($Case -notin 'start-bot','start-page','other-bot') {
     $stub = @'
@@ -203,6 +212,7 @@ $ok = switch ($Case) {
     'page-fails' { $errorText -like '*page failure*' -and ($trace.Contains('bot target') -ne $fixed) -and $trace.Contains('bot old') }
     'interrupted-backup' { if ($fixed) {-not $errorText -and -not [IO.File]::Exists($markerPath) -and $trace.Contains('bot old') -and -not $trace.Contains('--restore')} else {$errorText -like '*incomplete checkpoint*'} }
     {$_ -in 'final-fails','final-port','final-image'} { if($fixed){$errorText -like '*-Rollback*' -and [IO.File]::Exists($markerPath) -and -not $trace.Contains('--restore')}else{-not $errorText} }
+    'final-replaced' { -not $errorText -and ($trace.Contains('replacement HTTP') -eq $fixed) -and (((ReadJson (Join-Path $data 'logs\stickers-web.json')).pid -eq 52) -eq $fixed) }
     'old-hash' { if($fixed){$errorText -like '*SHA-256 mismatch*' -and -not $trace}else{$trace.Contains('bot target')} }
     'previous-lost' { [IO.File]::Exists($pointerPath) -eq $fixed -and ([bool]$errorText -eq $fixed) }
     'ambient' { if($fixed){$errorText -like '*MONGO_*' -and -not $trace}else{$trace.Contains('--apply') -or $trace.Contains('bot target')} }

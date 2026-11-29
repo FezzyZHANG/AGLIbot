@@ -15,7 +15,7 @@
 | `src/store/migrate/followups.rs` | R02 | 根据旧补充头的月日时分和任务创建时间推断最近的本地年份，无法确定时沿用任务更新时间。 |
 | `src/store/snapshot.rs` | R07 | 对比原始索引记录与驱动模型的往返结果，无法完整表示时中止备份，清单及其摘要同步到盘。 |
 | `tests/migration_cli.rs` | R07、R08 | 通过真正的 CLI 测试空根能力、保留库及非默认目录。 |
-| `ops/tests/release-review.ps1` | R07、R24 | 在合成运行时分别运行基线与当前脚本，注入 20 组故障或边界条件并断言结果。 |
+| `ops/tests/release-review.ps1` | R07、R24 | 在合成运行时分别运行基线与当前脚本，注入 21 组故障或边界条件并断言结果。 |
 | `docs/DEPLOY.md` | R07、R24 | 更新中断恢复、验收顺序、回滚影响、备份限制和副本彩排步骤。 |
 | `docs/reviews/2026-11-30/release-migration-handoff.md` | 全组 | 从首轮报告链接到本轮验收，标明补充时间的首轮行为。 |
 | `docs/reviews/2026-11-30/release-migration-literals.md` | 全组 | 增补事务协议、诊断、测试数据和完整 HELP。 |
@@ -40,7 +40,7 @@ cargo test --locked --lib store:: -- --ignored --test-threads=1
 | `followup_clock_uses_nearest_local_year_across_new_year` | 一月和十二月两个方向的跨年记录均恢复到旧文件的本地时分。 |
 | `legacy_release_roundtrip` | 扩展真实 Mongo 夹具。逻辑 ID 相同但源 JSON 字节不同的审查被拒绝，相同内容可合并。另验证物理记录覆盖能被计数校验发现，以及服务器真实返回的 prepareUnique 会阻止备份。原有 R01 召回、R02 消费位置、审查字段及幂等断言继续运行。 |
 
-Windows PowerShell 5.1 在仓库根目录运行以下命令。20 组全部通过，共 40 次进程级对照。探针读取 `26acd5a` 的五个原脚本作为对照，每个场景各运行两个独立进程。临时输入和日志位于被忽略的 `target/rr-*`，WMI、构建和数据库维护使用合成替身。
+Windows PowerShell 5.1 在仓库根目录运行以下命令。21 组全部通过，共 42 次进程级对照。探针读取 `26acd5a` 的五个原脚本作为对照，每个场景各运行两个独立进程。临时输入和日志位于被忽略的 `target/rr-*`，WMI、构建和数据库维护使用合成替身。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\tests\release-review.ps1
@@ -51,6 +51,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\tests\release-revi
 | marker、start-bot、start-page | 基线在有活动标记时继续部署或进入启动器；修复后从三个入口均能拦截。 |
 | success、page-fails | 基线先起 bot，贴纸失败时新 bot 已启动；修复后贴纸先验收，失败时仅重启旧服务。成功结束删除标记。 |
 | final-fails、final-port、final-image | 基线返回成功；模拟末次复核时进程消失、监听者不符、映像不符，修复后保留事务现场并提示人工回滚。 |
+| final-replaced | 贴纸页初次就绪后，原 PID 消失，同一启动器下的正确映像接管端口。基线留下旧 PID；修复后重新校验监听归属和 HTTP 200，再记录实际提供服务的 PID。 |
 | interrupted-backup、previous-lost、old-hash | 基线无法从未改库的备份阶段恢复、可能误删指针或继续启动；修复后可从前述阶段重启，丢失必需材料及旧映像摘要错误都会被拦住。 |
 | ambient、pin、bare-native | 基线接受环境覆盖、维护进程缺少库名断言、旧原生目标能继续部署；修复后分别拒绝、设置预期库及阻断构建。 |
 | wrong-exe、custom-layout | 基线将源运行时交给不支持彩排的程序或继续使用固定目录；修复后能力探测只接触空根，目录不符在备份前退出。 |

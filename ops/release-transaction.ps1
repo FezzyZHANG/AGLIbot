@@ -161,14 +161,23 @@ function Invoke-Maintenance([string]$phase, [string[]]$Arguments, [int[]]$allowe
 function Confirm-Services {
     $release = Read-Json $pointer
     $bot = Read-Json (Join-Path $rt 'data\logs\current.json')
-    $page = Read-Json (Join-Path $rt 'data\logs\stickers-web.json')
+    $pageRecord = Join-Path $rt 'data\logs\stickers-web.json'
+    $page = Read-Json $pageRecord
+    # A Windows launcher can replace its initial child after the first HTTP response.
+    $child = Get-LaunchedImage $page
+    if (-not $child) { throw 'final service verification failed' }
     $botImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($bot.pid)"
-    $pageImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($page.pid)"
+    $pageImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($child.ProcessId)"
     $pageExe = if ($release.PSObject.Properties.Name -contains 'stickers_web_exe') { $release.stickers_web_exe } else { $release.exe }
-    if (-not $botImage -or -not $pageImage -or $bot.pid -eq $page.pid -or
+    if (-not $botImage -or -not $pageImage -or $bot.pid -eq $pageImage.ProcessId -or
         $botImage.ExecutablePath -ne $release.exe -or $pageImage.ExecutablePath -ne $pageExe -or
-        -not (Get-NetTCPConnection -State Listen -LocalPort $page.port -OwningProcess $page.pid -ErrorAction SilentlyContinue)) {
+        -not (Get-NetTCPConnection -State Listen -LocalPort $page.port -OwningProcess $pageImage.ProcessId -ErrorAction SilentlyContinue)) {
         throw 'final service verification failed'
+    }
+    if ($page.pid -ne $pageImage.ProcessId) {
+        $reply = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$($page.port)/" -TimeoutSec $ReadyTimeoutSeconds
+        if ($reply.StatusCode -ne 200) { throw 'final service verification failed' }
+        Confirm-LaunchPid $page $pageImage $pageRecord
     }
 }
 
