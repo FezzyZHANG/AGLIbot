@@ -127,10 +127,11 @@ try {
         Assert-Hash $maintenance $toolHash
         $previous = Join-Path $checkpoint 'previous.json'
         $hadPrevious = [IO.File]::Exists($pointer)
-        $previousHash = if ($hadPrevious) {
+        $previousHash = $null
+        if ($hadPrevious) {
             Assert-Images (Read-Json $pointer)
             Write-Durable $previous ([IO.File]::ReadAllBytes($pointer))
-            File-Hash $previous
+            $previousHash = File-Hash $previous
         }
         $candidate = Join-Path $checkpoint 'candidate.json'
         Write-Durable $candidate ([Text.Encoding]::UTF8.GetBytes(($release | ConvertTo-Json)))

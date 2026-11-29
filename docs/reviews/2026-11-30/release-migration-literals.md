@@ -56,21 +56,21 @@ aglibot migrate-bson [--preflight | --dry-run | --apply | --legacy-check | --che
 | 73 | <code>'native target lacks --preflight'</code> | 运维或存储协议 |
 | 126 | <code>'maintenance.exe'</code> | 运维或存储协议 |
 | 128 | <code>'previous.json'</code> | 运维或存储协议 |
-| 138 | <code>'prepared'</code> | 运维或存储协议 |
-| 144 | <code>'preflight'</code> · <code>'--legacy-check'</code> | 运维或存储协议 |
-| 145 | <code>'--preflight'</code> · <code>3</code> | 运维或存储协议 |
-| 150 | <code>'backup'</code> | 运维或存储协议 |
-| 151 | <code>'--backup'</code> · <code>'database'</code> | 运维或存储协议 |
-| 152 | <code>'complete'</code> | 运维或存储协议 |
-| 153 | <code>'migrating'</code> | 运维或存储协议 |
-| 154 | <code>'offline-preflight'</code> | 运维或存储协议 |
-| 157 | <code>'apply'</code> · <code>'--apply'</code> | 运维或存储协议 |
-| 159 | <code>'verify'</code> | 运维或存储协议 |
-| 161 | <code>'switching'</code> | 运维或存储协议 |
-| 164 | <code>'starting-page'</code> | 运维或存储协议 |
-| 166 | <code>'starting-bot'</code> | 运维或存储协议 |
-| 173 | <code>'bot-ready'</code> · <code>"$failure; inspect services or use -Rollback $checkpoint"</code> | 运维或存储协议 |
-| 174 | <code>"deployment failed: $failure &#124; recovery failed: $_; use -Rollback $checkpoint"</code> | 运维或存储协议 |
+| 139 | <code>'prepared'</code> | 运维或存储协议 |
+| 145 | <code>'preflight'</code> · <code>'--legacy-check'</code> | 运维或存储协议 |
+| 146 | <code>'--preflight'</code> · <code>3</code> | 运维或存储协议 |
+| 151 | <code>'backup'</code> | 运维或存储协议 |
+| 152 | <code>'--backup'</code> · <code>'database'</code> | 运维或存储协议 |
+| 153 | <code>'complete'</code> | 运维或存储协议 |
+| 154 | <code>'migrating'</code> | 运维或存储协议 |
+| 155 | <code>'offline-preflight'</code> | 运维或存储协议 |
+| 158 | <code>'apply'</code> · <code>'--apply'</code> | 运维或存储协议 |
+| 160 | <code>'verify'</code> | 运维或存储协议 |
+| 162 | <code>'switching'</code> | 运维或存储协议 |
+| 165 | <code>'starting-page'</code> | 运维或存储协议 |
+| 167 | <code>'starting-bot'</code> | 运维或存储协议 |
+| 174 | <code>'bot-ready'</code> · <code>"$failure; inspect services or use -Rollback $checkpoint"</code> | 运维或存储协议 |
+| 175 | <code>"deployment failed: $failure &#124; recovery failed: $_; use -Rollback $checkpoint"</code> | 运维或存储协议 |
 
 ### ops/rehearse-migration.ps1
 
