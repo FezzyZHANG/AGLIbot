@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use super::{Attachment, AttachmentKind, Envelope};
@@ -16,42 +16,43 @@ const CHUNK_CHARS: usize = 3500;
 #[derive(Clone)]
 pub struct Telegram {
     http: reqwest::Client,
+    file_http: reqwest::Client,
     base: String,
     offset: i64,
     poll_timeout_s: u64,
     /// The bot's own id and username, for detecting @mentions and replies to it in groups.
     me_id: i64,
     me_username: String,
-    #[cfg(test)]
-    fixture_file: Option<(&'static str, Vec<u8>)>,
 }
 
 impl Telegram {
     #[cfg(test)]
     pub(crate) fn fixture(base: String) -> Self {
         assert!(base.starts_with("http://127.0.0.1:"));
-        Self { http: reqwest::Client::builder().no_proxy().build().unwrap(), base, offset: 0, poll_timeout_s: 1,
-            me_id: 1, me_username: "fixture".into(), fixture_file: None }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_fixture_file(mut self, path: &'static str, bytes: Vec<u8>) -> Self {
-        self.fixture_file = Some((path, bytes));
-        self
+        let builder = || http_builder(None).unwrap().no_proxy();
+        Self {
+            http: builder().build().map_err(reqwest::Error::without_url).unwrap(),
+            file_http: file_http_client(builder()).unwrap(),
+            base,
+            offset: 0,
+            poll_timeout_s: 1,
+            me_id: 1,
+            me_username: "fixture".into(),
+        }
     }
 
     pub fn from_env(cfg: &TelegramCfg) -> Result<Self> {
         let token = std::env::var("TELEGRAM_BOT_TOKEN").context("TELEGRAM_BOT_TOKEN is not set")?;
         let http = http_client(cfg)?;
+        let file_http = file_http_client(http_builder(cfg.proxy.as_deref())?)?;
         Ok(Telegram {
             http,
+            file_http,
             base: format!("https://api.telegram.org/bot{token}"),
             offset: 0,
             poll_timeout_s: cfg.poll_timeout_s,
             me_id: 0,
             me_username: String::new(),
-            #[cfg(test)]
-            fixture_file: None,
         })
     }
 
@@ -116,19 +117,18 @@ impl Telegram {
         Ok(out)
     }
 
-    /// Resolve a file id through the Bot API, then download it through the shared HTTP path.
+    /// Resolve a file id through the Bot API, then download it from the Telegram file endpoint.
     pub async fn fetch_file(&self, file_id: &str, max: usize) -> Result<Vec<u8>> {
         let v: Value = self.http.get(format!("{}/getFile", self.base)).query(&[("file_id", file_id)])
             .send().await.map_err(reqwest::Error::without_url)?
             .json().await.map_err(reqwest::Error::without_url)?;
         let Some(path) = v.pointer("/result/file_path").and_then(Value::as_str) else { bail!("getFile returned no path") };
-        #[cfg(test)]
-        if let Some((expected_path, bytes)) = &self.fixture_file {
-            anyhow::ensure!(path == *expected_path, "getFile did not resolve the fixture path");
-            return super::read_capped(axum::http::Response::new(bytes.clone()).into(), max).await;
-        }
         let url = format!("{}/{path}", self.base.replacen("/bot", "/file/bot", 1));
-        super::urls::download(&url, max).await
+        tokio::time::timeout(super::urls::DOWNLOAD_TIMEOUT, async {
+            let response = self.file_http.get(url).send().await.map_err(reqwest::Error::without_url)?;
+            ensure!(response.status().is_success(), "平台附件下载失败");
+            super::read_capped(response, max).await
+        }).await.context("平台附件下载超时")?
     }
 
     pub async fn send(&self, chat_id: &str, text: &str) -> Result<()> {
@@ -152,13 +152,30 @@ impl Telegram {
 }
 
 fn http_client(cfg: &TelegramCfg) -> Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(cfg.poll_timeout_s + 10));
-    if let Some(proxy) = &cfg.proxy {
-        builder = builder.proxy(reqwest::Proxy::all(proxy).context("invalid Telegram proxy URL")?);
+    http_builder(cfg.proxy.as_deref())?
+        .timeout(Duration::from_secs(cfg.poll_timeout_s + 10))
+        .build()
+        .map_err(reqwest::Error::without_url)
+        .context("building Telegram HTTP client")
+}
+
+fn file_http_client(builder: reqwest::ClientBuilder) -> Result<reqwest::Client> {
+    builder
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(reqwest::Error::without_url)
+        .context("building Telegram file HTTP client")
+}
+
+fn http_builder(proxy: Option<&str>) -> Result<reqwest::ClientBuilder> {
+    let mut builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(10));
+    if let Some(proxy) = proxy {
+        let proxy = reqwest::Proxy::all(proxy)
+            .map_err(reqwest::Error::without_url)
+            .context("invalid Telegram proxy URL")?;
+        builder = builder.proxy(proxy);
     }
-    builder.build().context("building Telegram HTTP client")
+    Ok(builder)
 }
 
 /// A photo or sticker as its placeholder and reference. Animated and video stickers keep only the
@@ -337,17 +354,30 @@ mod tests {
         assert_eq!(env.attachments[0].quoted_from.as_deref(), Some("甲"));
     }
 
+    fn proxied_telegram(base: &str, proxy: std::net::SocketAddr) -> Telegram {
+        let cfg = TelegramCfg {
+            poll_timeout_s: 1,
+            proxy_env: None,
+            proxy: Some(format!("http://{proxy}")),
+        };
+        Telegram {
+            http: http_client(&cfg).unwrap(),
+            file_http: file_http_client(http_builder(cfg.proxy.as_deref()).unwrap()).unwrap(),
+            base: base.into(),
+            offset: 0,
+            poll_timeout_s: cfg.poll_timeout_s,
+            me_id: 0,
+            me_username: String::new(),
+        }
+    }
+
     #[tokio::test]
     async fn polling_and_sending_use_configured_proxy() {
         use std::io::{Read, Write};
         use std::net::TcpListener;
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let cfg = TelegramCfg {
-            poll_timeout_s: 1,
-            proxy_env: None,
-            proxy: Some(format!("http://{}", listener.local_addr().unwrap())),
-        };
+        let mut tg = proxied_telegram("http://telegram.invalid/bot-test", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
             let mut requests = Vec::new();
             for _ in 0..2 {
@@ -371,20 +401,68 @@ mod tests {
             }
             requests
         });
-        let mut tg = Telegram {
-            http: http_client(&cfg).unwrap(),
-            base: "http://telegram.invalid/bot-test".into(),
-            offset: 0,
-            poll_timeout_s: cfg.poll_timeout_s,
-            me_id: 0,
-            me_username: String::new(),
-            fixture_file: None,
-        };
         assert!(tg.poll().await.unwrap().is_empty());
         tg.send("42", "proxy test").await.unwrap();
         let requests = server.join().unwrap();
         assert!(requests[0].starts_with("GET http://telegram.invalid/bot-test/getUpdates?"));
         assert_eq!(requests[1], "POST http://telegram.invalid/bot-test/sendMessage HTTP/1.1");
+    }
+
+    async fn fetch_file_through_proxy(file_reply: &[u8], max: usize) -> Result<Vec<u8>> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let tg = proxied_telegram("http://telegram.invalid/botSECRET", listener.local_addr().unwrap());
+        let body = r#"{"ok":true,"result":{"file_path":"photos/test.jpg"}}"#;
+        let lookup_reply = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        let mut replies = [lookup_reply.as_bytes(), file_reply].into_iter();
+        let mut requests = Vec::new();
+        let serve = async {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap());
+                }
+                let headers = std::str::from_utf8(&request).unwrap();
+                requests.push(headers.lines().next().unwrap().to_owned());
+                // Answer any unexpected follow-up so the request assertion can catch it immediately.
+                let reply = replies.next().unwrap_or(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                socket.write_all(reply).await.unwrap();
+            }
+        };
+        let result = tokio::select! {
+            result = tg.fetch_file("f", max) => result,
+            () = serve => unreachable!(),
+        };
+        assert_eq!(requests, [
+            "GET http://telegram.invalid/botSECRET/getFile?file_id=f HTTP/1.1",
+            "GET http://telegram.invalid/file/botSECRET/photos/test.jpg HTTP/1.1",
+        ]);
+        result
+    }
+
+    #[tokio::test]
+    async fn file_lookup_and_download_use_configured_proxy() {
+        let bytes = fetch_file_through_proxy(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc", 3,
+        ).await.unwrap();
+        assert_eq!(bytes, b"abc");
+    }
+
+    #[tokio::test]
+    async fn file_download_rejects_redirects() {
+        let error = fetch_file_through_proxy(
+            b"HTTP/1.1 302 Found\r\nLocation: /redirected-file\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", 3,
+        ).await.unwrap_err();
+        assert_eq!(error.to_string(), "平台附件下载失败");
+    }
+
+    #[tokio::test]
+    async fn file_download_enforces_size_limit() {
+        let error = fetch_file_through_proxy(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nabcd", 3)
+            .await.unwrap_err();
+        assert!(error.is::<super::super::TooLarge>());
     }
 
     #[tokio::test]
@@ -393,15 +471,7 @@ mod tests {
         use std::net::TcpListener;
 
         async fn errors(base: String) -> Vec<anyhow::Error> {
-            let mut tg = Telegram {
-                http: reqwest::Client::new(),
-                base,
-                offset: 0,
-                poll_timeout_s: 1,
-                me_id: 0,
-                me_username: String::new(),
-                fixture_file: None,
-            };
+            let mut tg = Telegram::fixture(base);
             vec![
                 tg.identify().await.unwrap_err(),
                 tg.poll().await.unwrap_err(),
@@ -426,7 +496,14 @@ mod tests {
         });
         seen.extend(errors(format!("http://{open}/botSECRET")).await);
 
-        assert_eq!(seen.len(), 8);
+        // A successful lookup followed by a truncated file response.
+        let download = fetch_file_through_proxy(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nx", 1024,
+        ).await.unwrap_err();
+        assert!(download.is::<reqwest::Error>());
+        seen.push(download);
+
+        assert_eq!(seen.len(), 9);
         for error in seen {
             let text = format!("{error:#} {error:?}");
             assert!(!text.contains("SECRET"), "{text}");

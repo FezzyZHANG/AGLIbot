@@ -1736,21 +1736,6 @@ async fn vision_and_ocr_share_the_turn_download() -> Result<()> {
     use crate::mind::vision::{self, PendingMedia};
     use std::sync::atomic::AtomicUsize;
 
-    let downloads = Arc::new(AtomicUsize::new(0));
-    let seen = downloads.clone();
-    let app = Router::new()
-        .route("/bot-fixture/getFile", get(move || {
-            seen.fetch_add(1, Ordering::SeqCst);
-            async { Json(json!({"result":{"file_path":"photo.bmp"}})) }
-        }))
-        .route("/v1/tools/ocr", post(|| async {
-            Json(json!({"page_count":1,"pages":[{"index":0,"finish_reason":"stop","text":"图片里的字"}]}))
-        }));
-    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let origin = format!("http://{}", socket.local_addr()?);
-    let server = tokio::spawn(async move { axum::serve(socket, app).await.unwrap(); });
-    let mut test = TestBot::new("turn-attachment-cache").await;
-    let a = &mut test.bot;
     // A 1×1 24-bit BMP. The locked image crate is built without a BMP encoder.
     let mut bmp = vec![0; 58];
     bmp[..2].copy_from_slice(b"BM");
@@ -1762,8 +1747,23 @@ async fn vision_and_ocr_share_the_turn_download() -> Result<()> {
     bmp[26] = 1;
     bmp[28] = 24;
     bmp[34] = 4;
-    a.outlets.telegram = Some(crate::channels::telegram::Telegram::fixture(format!("{origin}/bot-fixture"))
-        .with_fixture_file("photo.bmp", bmp));
+    let downloads = Arc::new(AtomicUsize::new(0));
+    let seen = downloads.clone();
+    let app = Router::new()
+        .route("/bot-fixture/getFile", get(move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+            async { Json(json!({"result":{"file_path":"photo.bmp"}})) }
+        }))
+        .route("/file/bot-fixture/photo.bmp", get(move || async move { bmp }))
+        .route("/v1/tools/ocr", post(|| async {
+            Json(json!({"page_count":1,"pages":[{"index":0,"finish_reason":"stop","text":"图片里的字"}]}))
+        }));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let origin = format!("http://{}", socket.local_addr()?);
+    let server = tokio::spawn(async move { axum::serve(socket, app).await.unwrap(); });
+    let mut test = TestBot::new("turn-attachment-cache").await;
+    let a = &mut test.bot;
+    a.outlets.telegram = Some(crate::channels::telegram::Telegram::fixture(format!("{origin}/bot-fixture")));
     let file = Attachment { kind: AttachmentKind::Image, url: None, file_id: Some("bmp".into()),
         name: None, size: None, quoted_from: None, media_id: None };
     let ctx = owner_chat();
@@ -1797,6 +1797,7 @@ async fn bounded_source_reaches_same_chat_followup_and_matching_task_only() -> R
     let bytes = png.into_inner();
     let mock = Router::new()
         .route("/bot-fixture/getFile", get(|| async { Json(json!({"result":{"file_path":"drawing.png"}})) }))
+        .route("/file/bot-fixture/drawing.png", get(move || async move { bytes }))
         .route("/bot-fixture/sendMessage", post(|| async { Json(json!({"ok":true})) }))
         .route("/v1/tools/fetch", post(|| async { Json(json!({"title":"Sample","content":"unused-detail=7291"})) }))
         .route("/chat/completions", post(move |Json(body): Json<Value>| {
@@ -1817,8 +1818,7 @@ async fn bounded_source_reaches_same_chat_followup_and_matching_task_only() -> R
     cfg.models.providers.get_mut("test").unwrap().base_url = Some(origin.clone());
     cfg.models.models[0].stream = false;
     a.models = Arc::new(Models::new(cfg, a.store.clone()).await?);
-    a.outlets.telegram = Some(crate::channels::telegram::Telegram::fixture(format!("{origin}/bot-fixture"))
-        .with_fixture_file("drawing.png", bytes));
+    a.outlets.telegram = Some(crate::channels::telegram::Telegram::fixture(format!("{origin}/bot-fixture")));
     let mut env = private_message("42", "读这个网页");
     env.attachments.push(Attachment {kind: AttachmentKind::Link, url: Some("https://8.8.8.8/wiki?title=First#details".into()), name: None, file_id: None, size: None, media_id: None, quoted_from: None});
     let batch = a.prepare_messages(vec![env]).await;

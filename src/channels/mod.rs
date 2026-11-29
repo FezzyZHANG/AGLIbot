@@ -241,20 +241,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn telegram_file_resolution_uses_the_same_destination_check() {
+    async fn telegram_file_download_uses_the_configured_endpoint() {
+        use axum::{Json, Router, extract::Query, http::StatusCode, routing::get};
+        use std::collections::HashMap;
+
+        const FILE_BYTES: &[u8] = b"photo";
+        const MAX_BYTES: usize = 8;
+
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let telegram = telegram::Telegram::fixture(format!("http://{}/botSECRET", listener.local_addr().unwrap()));
-        let app = axum::Router::new().route("/botSECRET/getFile", axum::routing::get(|| async {
-            axum::Json(serde_json::json!({"ok":true,"result":{"file_path":"photos/test.jpg"}}))
-        }));
+        let app = Router::new()
+            .route("/botSECRET/getFile", get(|Query(query): Query<HashMap<String, String>>| async move {
+                let path = format!("photos/{}.jpg", query["file_id"]);
+                Json(serde_json::json!({"ok":true,"result":{"file_path":path}}))
+            }))
+            .route("/file/botSECRET/photos/test.jpg", get(|| async { FILE_BYTES }))
+            .route("/file/botSECRET/photos/large.jpg", get(|| async { vec![0; MAX_BYTES + 1] }))
+            .route("/file/botSECRET/photos/missing.jpg", get(|| async { StatusCode::NOT_FOUND }));
         let server = tokio::spawn(async { axum::serve(listener, app).await.unwrap() });
         let outlets = Outlets { telegram: Some(telegram), qq: None };
-        let attachment = Attachment {
-            kind: AttachmentKind::Image, url: None, file_id: Some("photo-id".into()),
+        let mut attachment = Attachment {
+            kind: AttachmentKind::Image, url: None, file_id: Some("test".into()),
             name: None, size: None, quoted_from: None, media_id: None,
         };
-        let error = outlets.fetch_attachment("telegram", "34", &attachment, 8).await.unwrap_err();
-        assert!(error.to_string().contains("公网"));
+        let bytes = outlets.fetch_attachment("telegram", "34", &attachment, MAX_BYTES).await.unwrap();
+        assert_eq!(bytes, FILE_BYTES);
+
+        attachment.file_id = Some("large".into());
+        let error = outlets.fetch_attachment("telegram", "34", &attachment, MAX_BYTES).await.unwrap_err();
+        assert!(error.is::<TooLarge>());
+        assert!(!format!("{error:#}").contains("SECRET"));
+
+        attachment.file_id = Some("missing".into());
+        let error = outlets.fetch_attachment("telegram", "34", &attachment, MAX_BYTES).await.unwrap_err();
+        assert_eq!(error.to_string(), "平台附件下载失败");
         assert!(!format!("{error:#}").contains("SECRET"));
         server.abort();
     }

@@ -8,7 +8,7 @@ use reqwest::{Response, StatusCode, Url, header::LOCATION};
 use super::{Attachment, AttachmentKind};
 
 const MAX_REDIRECTS: usize = 3;
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20);
+pub(super) const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
 // Permit globally routed unicast only. IPv6 transition addresses can tunnel IPv4.
 fn public_ip(ip: IpAddr) -> bool {
