@@ -220,6 +220,15 @@ impl Bot {
         if item.status != ReviewStatus::Open {
             return Ok(format!("#{id} 已经处理过了。"));
         }
+        match item.category {
+            ReviewCategory::Widen => {
+                return Ok(format!("#{id} 是扩大可见范围的审查，流程尚未恢复，先保留未处理。"));
+            }
+            ReviewCategory::Evolve => {
+                return Ok(format!("#{id} 先保留未处理，进化闸门已退役。"));
+            }
+            ReviewCategory::Verify | ReviewCategory::Act => {}
+        }
         if let Some(sender) = item.payload.get("agent_candidate").and_then(Value::as_str) {
             self.bot_flags.settle(&self.store, sender, approve).await?;
         }

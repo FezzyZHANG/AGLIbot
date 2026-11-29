@@ -458,6 +458,46 @@ async fn qq_candidate_approval_applies_agent_routing_and_rejection_is_durable() 
 }
 
 #[tokio::test]
+async fn widen_and_evolve_reviews_stay_open_after_approve_and_reject() -> Result<()> {
+    use crate::store::NewReview;
+
+    let mut test = TestBot::new("held-reviews").await;
+    let a = &mut test.bot;
+    let ctx = owner_chat();
+    for (category, message) in [
+        (ReviewCategory::Widen, "是扩大可见范围的审查，流程尚未恢复，先保留未处理。"),
+        (ReviewCategory::Evolve, "先保留未处理，进化闸门已退役。"),
+    ] {
+        let before = a.store.create_review(NewReview {
+            ts: Utc::now(),
+            category,
+            subject: String::new(),
+            detail: String::new(),
+            verdict: "转交主人：测试审查".into(),
+            status: ReviewStatus::Open,
+            payload: json!({ "agent_candidate": "qq:7" }),
+            notified: false,
+            urgent: false,
+            pushed: false,
+        }).await?;
+        let id = before.id;
+        let expected = format!("#{id} {message}");
+        for (command, arg) in [("/approve", id.to_string()), ("/reject", format!("{id} 暂缓"))] {
+            let reply = a.run_command(command, &arg, &ctx).await?;
+            assert_eq!(reply, expected);
+
+            let after = a.store.reviews().await?.into_iter().find(|r| r.id == id).unwrap();
+            assert_eq!(after.status, ReviewStatus::Open);
+            assert_eq!(after.verdict, before.verdict);
+            assert_eq!(after.payload, before.payload);
+            assert_eq!(a.store.kv_get("confirmed_agents").await?, None);
+            assert_eq!(a.store.kv_get("rejected_agents").await?, None);
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn owner_freeze_receipts_follow_persisted_state_and_permissions() {
     let mut test = TestBot::new("freeze-receipts").await;
     let a = &mut test.bot;
