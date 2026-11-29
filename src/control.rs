@@ -10,10 +10,14 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use anyhow::Result;
+use serde_json::Value;
 use crate::bot::Event;
 use crate::config::{Config, HandsCfg};
+use crate::error_report::{Fault, report};
 use crate::store::Store;
 use crate::work::Outcome;
+
+const FROZEN_KEY: &str = "frozen";
 
 pub struct CancelSource {
     tx: watch::Sender<bool>,
@@ -195,9 +199,37 @@ pub struct ControlPlane {
     admission: tokio::sync::Mutex<()>,
 }
 
+pub struct FreezeReport {
+    pub was_frozen: bool,
+    pub stopped: Vec<String>,
+    pub persist_error: Option<anyhow::Error>,
+}
+
+enum StartFrozen {
+    Ready(bool),
+    FailClosed(anyhow::Error),
+}
+
+fn frozen_at_start(read: Result<Option<Value>>) -> StartFrozen {
+    match read {
+        Ok(None) => StartFrozen::Ready(false),
+        Ok(Some(Value::Bool(frozen))) => StartFrozen::Ready(frozen),
+        Ok(Some(_)) => StartFrozen::FailClosed(anyhow::anyhow!("saved frozen flag is not a boolean")),
+        Err(e) => StartFrozen::FailClosed(e.context("reading saved frozen flag")),
+    }
+}
+
 impl ControlPlane {
     pub async fn load(store: &Store) -> Arc<Self> {
-        Self::new(store.kv_get("frozen").await.ok().flatten().and_then(|v| v.as_bool()).unwrap_or(false))
+        let frozen = match frozen_at_start(store.kv_get(FROZEN_KEY).await) {
+            StartFrozen::Ready(frozen) => frozen,
+            StartFrozen::FailClosed(reason) => {
+                report(Fault::StartupRuntime);
+                tracing::warn!("starting frozen: {reason:#}");
+                true
+            }
+        };
+        Self::new(frozen)
     }
 
     pub fn new(frozen: bool) -> Arc<Self> {
@@ -209,18 +241,38 @@ impl ControlPlane {
 
     pub fn is_frozen(&self) -> bool { self.frozen.load(Ordering::Acquire) }
 
-    pub async fn set_frozen(&self, store: &Store, freeze: bool) -> Result<bool> {
+    pub async fn freeze(&self, store: &Store) -> FreezeReport {
+        let was_frozen = self.frozen.swap(true, Ordering::AcqRel);
+        let mut stopped = self.jobs.stop_all().await;
+
         let _guard = self.admission.lock().await;
-        let before = self.is_frozen();
-        if before != freeze {
-            store.kv_set("frozen", freeze.into()).await?;
-            self.frozen.store(freeze, Ordering::Release);
+        // An unfreeze that already held this lock may have cleared the flag.
+        self.frozen.store(true, Ordering::Release);
+        stopped.extend(self.jobs.stop_all().await);
+        let persist_error = store.kv_set(FROZEN_KEY, true.into()).await.err();
+
+        FreezeReport { was_frozen, stopped, persist_error }
+    }
+
+    pub async fn unfreeze(&self, store: &Store) -> Result<bool> {
+        self.unfreeze_with_persistence(store.kv_set(FROZEN_KEY, false.into())).await
+    }
+
+    async fn unfreeze_with_persistence(&self, persist: impl Future<Output = Result<()>>) -> Result<bool> {
+        let _guard = self.admission.lock().await;
+        let was_frozen = self.is_frozen();
+        if was_frozen {
+            persist.await?;
+            self.frozen.store(false, Ordering::Release);
         }
-        Ok(before)
+        Ok(was_frozen)
     }
 
     /// Serialize the board transition and registration with a freeze or shutdown.
     pub async fn admit_job<T>(&self, start: impl AsyncFnOnce() -> T) -> Option<T> {
+        if self.is_frozen() {
+            return None;
+        }
         let _guard = self.admission.lock().await;
         if self.is_frozen() || self.shutdown.token.is_cancelled() {
             return None;
@@ -265,8 +317,141 @@ pub fn spawn_watchdog(control: Arc<ControlPlane>, cfg_rx: watch::Receiver<Arc<Co
 mod tests {
     use super::*;
     use std::future::pending;
+    use std::pin::pin;
+    use std::task::Poll;
+
+    use futures_util::poll;
     use tokio::sync::oneshot;
     use tokio::time::{advance, timeout};
+
+    #[test]
+    fn frozen_at_start_interprets_all_reads() {
+        assert!(matches!(frozen_at_start(Ok(None)), StartFrozen::Ready(false)));
+        assert!(matches!(frozen_at_start(Ok(Some(true.into()))), StartFrozen::Ready(true)));
+        assert!(matches!(frozen_at_start(Ok(Some(false.into()))), StartFrozen::Ready(false)));
+        assert!(matches!(
+            frozen_at_start(Ok(Some(serde_json::json!("yes")))),
+            StartFrozen::FailClosed(_)
+        ));
+        let failure = "boom";
+        assert!(matches!(
+            frozen_at_start(Err(anyhow::anyhow!(failure))),
+            StartFrozen::FailClosed(reason) if reason.root_cause().to_string() == failure
+        ));
+    }
+
+    #[tokio::test]
+    async fn load_freezes_and_reports_an_invalid_saved_flag() {
+        let store = Store::memory();
+        store.kv_set(FROZEN_KEY, Value::Null).await.unwrap();
+        let (control, faults) = crate::error_report::capture(ControlPlane::load(&store)).await;
+        assert!(control.is_frozen());
+        assert_eq!(faults, [Fault::StartupRuntime]);
+    }
+
+    #[tokio::test]
+    async fn freeze_rejects_new_jobs_and_retries_persistence() {
+        let store = Store::memory();
+        let control = ControlPlane::new(false);
+        let outcome = control.freeze(&store).await;
+        assert!(!outcome.was_frozen);
+        assert!(outcome.stopped.is_empty());
+        assert!(outcome.persist_error.is_none());
+        assert!(control.is_frozen());
+        assert_eq!(store.kv_get(FROZEN_KEY).await.unwrap(), Some(true.into()));
+
+        let mut start_called = false;
+        assert!(control.admit_job(async || { start_called = true; }).await.is_none());
+        assert!(!start_called);
+
+        store.kv_set(FROZEN_KEY, false.into()).await.unwrap();
+        let retry = control.freeze(&store).await;
+        assert!(retry.was_frozen);
+        assert!(retry.persist_error.is_none());
+        assert_eq!(store.kv_get(FROZEN_KEY).await.unwrap(), Some(true.into()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn freeze_stops_running_jobs_and_jobs_still_being_admitted() {
+        let store = Store::memory();
+        let control = ControlPlane::new(false);
+        let (events, _rx) = mpsc::channel(1);
+        let running = "running";
+        let starting = "starting";
+        let (first_worker_alive, first_worker_finished) = oneshot::channel::<()>();
+        control.jobs().spawn(running.into(), running.into(), PathBuf::new(), events.clone(), |_| async move {
+            let _worker_alive = first_worker_alive;
+            pending().await
+        });
+
+        let (register, wait_to_register) = oneshot::channel();
+        let (worker_alive, mut worker_finished) = oneshot::channel::<()>();
+        let mut admission = pin!(control.admit_job(async || {
+            wait_to_register.await.unwrap();
+            control.jobs().spawn(starting.into(), starting.into(), PathBuf::new(), events, |_| async move {
+                let _worker_alive = worker_alive;
+                pending().await
+            });
+        }));
+        assert!(poll!(&mut admission).is_pending());
+
+        let mut freeze = pin!(control.freeze(&store));
+        assert!(poll!(&mut freeze).is_pending());
+        assert!(control.is_frozen());
+        assert!(control.jobs().is_empty());
+        let mut rejected = pin!(control.admit_job(async || ()));
+        assert_eq!(poll!(&mut rejected), Poll::Ready(None));
+
+        // Drive the first sweep to completion while registration is still paused.
+        tokio::select! {
+            finished = first_worker_finished => assert!(finished.is_err()),
+            _ = &mut freeze => panic!("freeze returned before registration finished"),
+        }
+        assert!(poll!(&mut freeze).is_pending());
+
+        register.send(()).unwrap();
+        assert_eq!(admission.await, Some(()));
+        assert!(control.jobs().contains(starting));
+        let outcome = freeze.await;
+        assert_eq!(outcome.stopped, [running, starting]);
+        assert!(outcome.persist_error.is_none());
+        assert!(control.jobs().is_empty());
+        assert!(matches!(worker_finished.try_recv(), Err(oneshot::error::TryRecvError::Closed)));
+    }
+
+    #[tokio::test]
+    async fn unfreeze_keeps_local_state_when_persistence_fails() {
+        let control = ControlPlane::new(true);
+        let failure = "write failed";
+        let result = control.unfreeze_with_persistence(async { Err(anyhow::anyhow!(failure)) }).await;
+        assert_eq!(result.unwrap_err().to_string(), failure);
+        assert!(control.is_frozen());
+    }
+
+    #[tokio::test]
+    async fn freeze_wins_over_unfreeze_already_persisting() {
+        let store = Store::memory();
+        let control = ControlPlane::new(true);
+        store.kv_set(FROZEN_KEY, true.into()).await.unwrap();
+        let (finish_write, pending_write) = oneshot::channel();
+        let mut unfreeze = pin!(control.unfreeze_with_persistence(async {
+            pending_write.await.unwrap();
+            store.kv_set(FROZEN_KEY, false.into()).await
+        }));
+        assert!(poll!(&mut unfreeze).is_pending());
+        assert!(control.is_frozen());
+
+        let mut freeze = pin!(control.freeze(&store));
+        assert!(poll!(&mut freeze).is_pending());
+        finish_write.send(()).unwrap();
+        assert!(unfreeze.await.unwrap());
+
+        let outcome = freeze.await;
+        assert!(outcome.was_frozen);
+        assert!(outcome.persist_error.is_none());
+        assert!(control.is_frozen());
+        assert_eq!(store.kv_get(FROZEN_KEY).await.unwrap(), Some(true.into()));
+    }
 
     #[tokio::test]
     async fn cancellation_wakes_waiters_and_is_visible_to_late_tokens() {

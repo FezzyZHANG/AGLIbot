@@ -516,6 +516,21 @@ async fn owner_freeze_receipts_follow_persisted_state_and_permissions() {
 }
 
 #[tokio::test]
+async fn freeze_receipt_reports_persistence_failure() {
+    let outcome = crate::control::FreezeReport {
+        was_frozen: false,
+        stopped: Vec::new(),
+        persist_error: Some(anyhow::anyhow!("write failed")),
+    };
+    let (reply, faults) = crate::error_report::capture(async {
+        super::ingress::freeze_receipt(&outcome, owner_chat().platform)
+    }).await;
+    assert!(reply.starts_with(OwnerState::Frozen.message()));
+    assert!(reply.ends_with("重启后可能失效。"));
+    assert_eq!(faults, [Fault::StateSave]);
+}
+
+#[tokio::test]
 async fn chat_faults_reach_owner_catalog_once_at_event_boundary() {
     let mut test = TestBot::new("chat-fault-boundary").await;
     let a = &mut test.bot;
@@ -875,7 +890,7 @@ async fn parallel_completions_remove_their_own_jobs_and_deliver_once() {
         assert!(rx.try_recv().is_err());
         assert_ne!(a.deliveries[0].task_id, a.deliveries[1].task_id);
         a.store.kv_set("owner_last_chat", json!({"platform": "telegram", "chat_id": "42"})).await.unwrap();
-        a.control.set_frozen(&a.store, true).await.unwrap();
+        assert!(a.control.freeze(&a.store).await.persist_error.is_none());
         a.test_chat = Some(TestChat::new(&["完成一", "完成二"], &[Outcome::Sent, Outcome::Sent]));
         wake(a).await;
         wake(a).await;
@@ -1034,6 +1049,7 @@ async fn resumed_passing_work_settles_only_its_automatic_revision_requests() {
 async fn watchdog_tick_stalls_waits_for_cancellation_and_delivers_once() {
     let mut test = TestBot::new("watchdog-stall").await;
     let a = &mut test.bot;
+    a.control = ControlPlane::new(true);
     let task = fake_job(a).await;
     // A dropped worker stands in for delegate's process-tree guard.
     struct Cleanup(Arc<AtomicBool>);
@@ -1052,7 +1068,6 @@ async fn watchdog_tick_stalls_waits_for_cancellation_and_delivers_once() {
     a.watchdog().await.unwrap();
     assert!(!a.control.jobs().is_empty());
     tokio::time::advance(Duration::from_secs(1)).await;
-    a.control.set_frozen(&a.store, true).await.unwrap();
     a.store.kv_set("owner_last_chat", json!({"platform": "telegram", "chat_id": "42"})).await.unwrap();
     a.test_chat = Some(TestChat::new(&[], &[Outcome::Sent]));
     a.watchdog().await.unwrap();
@@ -1213,7 +1228,7 @@ async fn wake(a: &mut Bot) {
 async fn urgent_relay_pushes_immediately_while_frozen_and_only_once() {
     let mut test = TestBot::new("urgent-relay").await;
     let a = &mut test.bot;
-    a.control.set_frozen(&a.store, true).await.unwrap();
+    assert!(a.control.freeze(&a.store).await.persist_error.is_none());
     a.store.kv_set("owner_last_chat", json!({"platform":"telegram", "chat_id":"42"})).await.unwrap();
     a.test_chat = Some(TestChat::new(&["<转告主人>今天 18 点前完成报告</转告主人>收到。"], &[Outcome::Sent, Outcome::Sent]));
     a.handle(WorkItem::Messages(vec![private_message("7", "请转告主人：今天 18 点前完成报告")])).await;
@@ -1237,7 +1252,7 @@ async fn urgent_alerts_wait_for_owner_route_and_wake_and_do_not_retry_failed_sen
     a.relay_request("telegram:7", "deadline today").await.unwrap();
     a.push_urgent().await.unwrap(); // No route: do not claim the item.
     a.store.kv_set("owner_last_chat", json!({"platform":"telegram", "chat_id":"42"})).await.unwrap();
-    a.control.set_frozen(&a.store, true).await.unwrap();
+    assert!(a.control.freeze(&a.store).await.persist_error.is_none());
     a.state.asleep = true;
     a.test_chat = Some(TestChat::new(&[], &[Outcome::Sent, Outcome::Unknown]));
     a.push_urgent().await.unwrap();
@@ -1441,11 +1456,11 @@ async fn overnight_frozen_and_disabled_private_chats_keep_the_list() {
     a.prepare_messages(vec![private_message("7", "pending")]).await;
     let saved = a.store.kv_get(OVERNIGHT_CHATS).await.unwrap();
     a.test_chat = Some(TestChat::new(&["[沉默]"], &[]));
-    a.control.set_frozen(&a.store, true).await.unwrap();
+    assert!(a.control.freeze(&a.store).await.persist_error.is_none());
     wake(a).await;
     assert_eq!(a.store.kv_get(OVERNIGHT_CHATS).await.unwrap(), saved);
     assert!(a.test_chat.as_ref().unwrap().turns.is_empty());
-    a.control.set_frozen(&a.store, false).await.unwrap();
+    a.control.unfreeze(&a.store).await.unwrap();
     Arc::make_mut(&mut a.cfg).social.private_from_others = false;
     wake(a).await;
     assert_eq!(a.store.kv_get(OVERNIGHT_CHATS).await.unwrap(), saved);
@@ -1715,7 +1730,7 @@ async fn fast_search_runs_without_a_task_or_judge_and_audits_denials() -> Result
     assert!(a.run_command("/search", "禁止", &disallowed).await?.contains("权限"));
     let local = ChatCtx { audience: Audience::solo(), scope: Scope::SelfOnly, ..owner_chat() };
     assert!(a.run_command("/search", "禁止", &local).await?.contains("处理策略"));
-    a.control.set_frozen(&a.store, true).await?;
+    assert!(a.control.freeze(&a.store).await.persist_error.is_none());
     assert!(a.run_command("/search", "冻结", &ctx).await?.contains("冻结"));
     assert!(a.board.tasks().await?.is_empty());
     assert!(a.store.reviews().await?.is_empty());

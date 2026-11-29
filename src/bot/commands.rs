@@ -141,14 +141,18 @@ impl Bot {
             }
             "/freeze" | "/unfreeze" => {
                 anyhow::ensure!(ctx.owner_private(), "仅主人私聊可以更改冻结状态");
-                let freeze = cmd == "/freeze";
-                let state = ingress::set_freeze(&self.control, &self.store, ctx.platform, freeze).await?;
-                if freeze && let Err(e) = self.stop_for_freeze().await {
-                    report_error(&e, Fault::Background);
-                    warn!("freeze cleanup failed: {e:#}");
-                    return Ok(format!("{}\n停止任务或保存收尾记录时出错。", state.message()));
+                if cmd == "/freeze" {
+                    let outcome = self.control.freeze(&self.store).await;
+                    let mut reply = ingress::freeze_receipt(&outcome, ctx.platform);
+                    if let Err(e) = self.on_control_event(ControlEvent::Frozen { stopped: outcome.stopped }).await {
+                        report_error(&e, Fault::Background);
+                        warn!("freeze cleanup failed: {e:#}");
+                        reply.push_str("\n停止任务或保存收尾记录时出错。");
+                    }
+                    reply
+                } else {
+                    ingress::unfreeze_receipt(&self.control, &self.store, ctx.platform).await?.into()
                 }
-                state.message().into()
             }
             "/digest" => match judge::build_digest(&self.store).await? {
                 Some((text, ids)) => {

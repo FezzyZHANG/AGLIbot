@@ -113,11 +113,6 @@ impl Bot {
         self.control.jobs().stop_one(id).await
     }
 
-    pub(super) async fn stop_for_freeze(&mut self) -> Result<()> {
-        let stopped = self.stop_jobs().await;
-        self.on_control_event(ControlEvent::Frozen { stopped }).await
-    }
-
     pub(super) async fn stop_jobs(&self) -> Vec<String> { self.control.jobs().stop_all().await }
 
     #[cfg(test)]

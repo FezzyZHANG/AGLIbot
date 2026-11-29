@@ -10,7 +10,7 @@ use tracing::{debug, error, info, warn};
 use super::{Bot, ChatCtx, chat::ReplyBatch, report_error};
 use crate::channels::{Envelope, Outlets};
 use crate::config::{AclCfg, Config, SessionCfg};
-use crate::control::ControlPlane;
+use crate::control::{ControlPlane, FreezeReport};
 use crate::error_report::{Fault, OwnerState, notify_state, report};
 use crate::ns::{Audience, Namespace, Scope};
 use crate::social::{floor::FloorDecision, identity::{Who, identify}, skill_lines};
@@ -55,11 +55,25 @@ pub fn owner_command(acl: &AclCfg, env: &Envelope) -> bool {
     !env.is_group && (task_caption || (env.authored_text.trim_start().starts_with('/') && env.text.trim_start().starts_with('/'))) && identify(acl, env).is_owner
 }
 
-pub(super) async fn set_freeze(control: &ControlPlane, store: &Store, platform: &str, freeze: bool) -> Result<OwnerState> {
-    let state = if freeze { OwnerState::Frozen } else { OwnerState::Unfrozen };
-    let before = control.set_frozen(store, freeze).await.inspect_err(|_| report(Fault::StateSave))?;
-    if before != freeze && platform != "telegram" { notify_state(state); }
-    Ok(state)
+pub(super) fn freeze_receipt(outcome: &FreezeReport, platform: &str) -> String {
+    let mut reply = OwnerState::Frozen.message().to_string();
+    if let Some(e) = &outcome.persist_error {
+        report(Fault::StateSave);
+        warn!("saving frozen state: {e:#}");
+        reply.push_str("\n本次冻结仅在当前进程生效，重启后可能失效。");
+    }
+    if !outcome.was_frozen && platform != "telegram" {
+        notify_state(OwnerState::Frozen);
+    }
+    reply
+}
+
+pub(super) async fn unfreeze_receipt(control: &ControlPlane, store: &Store, platform: &str) -> Result<&'static str> {
+    let was_frozen = control.unfreeze(store).await.inspect_err(|_| report(Fault::StateSave))?;
+    if was_frozen && platform != "telegram" {
+        notify_state(OwnerState::Unfrozen);
+    }
+    Ok(OwnerState::Unfrozen.message())
 }
 
 pub(super) fn stop_receipt(stopped: &[String]) -> String {
@@ -77,17 +91,13 @@ pub async fn try_handle_fast_control(
     let (reply, event) = if cmd == "/stop" {
         let stopped = control.jobs().stop_all().await;
         (stop_receipt(&stopped), Some(ControlEvent::Stopped { stopped }))
+    } else if cmd == "/freeze" {
+        let outcome = control.freeze(store).await;
+        let reply = freeze_receipt(&outcome, env.platform);
+        (reply, Some(ControlEvent::Frozen { stopped: outcome.stopped }))
     } else {
-        let freeze = cmd == "/freeze";
-        match set_freeze(control, store, env.platform, freeze).await {
-            Ok(state) => {
-                let event = if freeze {
-                    Some(ControlEvent::Frozen { stopped: control.jobs().stop_all().await })
-                } else {
-                    None
-                };
-                (state.message().to_string(), event)
-            }
+        match unfreeze_receipt(control, store, env.platform).await {
+            Ok(reply) => (reply.to_string(), None),
             Err(e) => (format!("出错了：{e:#}"), None),
         }
     };
