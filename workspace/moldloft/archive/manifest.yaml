@@ -2,9 +2,9 @@ format_version: 1
 graphs:
 - id: default
   name: Default
-  revision: 292
+  revision: 301
   created_at: '2026-10-31 19:39:16.025974'
-  updated_at: '2026-11-30T17:02:52Z'
+  updated_at: '2026-11-30T17:19:45Z'
 sequences:
-  anchors: 120
-  tickets: 121
+  anchors: 122
+  tickets: 122

@@ -2215,57 +2215,58 @@
   target_id: n-agli-dec-hands
   repo: aglibot
   kind: file
-  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
-  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
+  ref: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
+  pinned_sha: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
   path: AGENTS.md
-  start_line: 52
-  end_line: 74
+  start_line: 58
+  end_line: 83
   symbol: Who may write core code
   claim: L4 配置和边界仅限主人；核心代码允许 Astra/Opus 作为 Director 直接写入并在声明 proposed 决策的前提下做精神对齐的边界重定位与范围扩大；Sol
     作为受指导写手仅做良定义任务。
-  content_hash: 7530620a53c409adbfee14c07fe3d46e6a462efaf938af774774a30cc47e90b8
+  content_hash: 15125048b4b9b8564b88b58b3fbafe15c7d08790fc6ee073368192cfde20c384
   excerpt: "## Who may write core code\n\nCore code is `src/` and anything at L3 or\
     \ above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\nL4 (`config/`, boundaries)\
     \ is owner-only regardless of model. The in-process evolution gate\n(`evolution/gate.rs`)\
     \ was retired with the owner's sign-off on 2026-11-23; core code now ships only\n\
     through Git and `ops/deploy.ps1`, and bringing a gate back is itself an L4 change\
     \ the owner starts.\n\n- **Direct writers (Directors):** Astra (`gpt-6.2-astra`,\
-    \ via Codex) and Opus (via the owner's Claude Code).\n  Directors write task plans\
-    \ into Moldloft tickets, may hang `proposed` `decision` notes for project-aligned\n\
-    \  boundary re-scoping and scope expansion, and review directed writers' diffs\
-    \ and anchors before Owner review.\n- **Directed writer (Implementer):** Sol (`gpt-6.2-sol`,\
-    \ via Codex), only for well-defined tasks.\n  `deepseek-v4.1-flash-1017` held\
-    \ this role until 2026-11-25 and is parked until the owner\n  restores it. A task\
-    \ is well-defined when a Director (Astra or Opus) writes the plan in the Moldloft\n\
-    \  ticket, names the files and interfaces to touch and the tests that decide acceptance,\
-    \ and reviews the\n  resulting diff and hand-back receipt before it reaches the\
-    \ owner. The directed model does not widen\n  scope; on ambiguity it stops and\
-    \ hands back to the Director instead of guessing.\n- **Everyone else (Proposers):**\
-    \ Other models, and AGLI's own chat/judge models, may read and submit\n  Moldloft\
-    \ proposals (`propose_changes`), never write core code.\n\nClaude Code is the\
-    \ owner's tool; AGLI never invokes the `claude` CLI. Core-code work that AGLI\n\
-    initiates enters as a Moldloft ticket or proposal, and the owner decides who implements\
-    \ it.\nAGLI's delegated hands write only inside `work/tasks/<id>/`. Rationale:\n\
-    `workspace/moldloft/archive/graphs/default/notes/n-agli-dec-hands.md`.\n"
+    \ via Codex) and Opus (via the owner's Claude Code).\n  Follow [docs/moldloft/director.md](docs/moldloft/director.md):\
+    \ write task plans into Moldloft tickets,\n  may hang `proposed` `decision` notes\
+    \ for project-aligned boundary re-scoping and scope expansion, and\n  review directed\
+    \ writers' diffs and anchors before Owner review.\n- **Directed writer (Implementer):**\
+    \ Sol (`gpt-6.2-sol`, via Codex), only for well-defined tasks.\n  Follow [docs/moldloft/implementer.md](docs/moldloft/implementer.md).\
+    \ `deepseek-v4.1-flash-1017` held\n  this role until 2026-11-25 and is parked\
+    \ until the owner restores it. A task is well-defined when a\n  Director (Astra\
+    \ or Opus) writes the plan in the Moldloft ticket, names the files and interfaces\
+    \ to touch\n  and the tests that decide acceptance, and reviews the resulting\
+    \ diff and hand-back receipt before it\n  reaches the owner. The directed model\
+    \ does not widen scope; on ambiguity it stops and hands back to the\n  Director\
+    \ instead of guessing.\n- **Everyone else (Proposers):** Other models, and AGLI's\
+    \ own chat/judge models.\n  Follow [docs/moldloft/proposer.md](docs/moldloft/proposer.md):\
+    \ read and submit Moldloft proposals\n  (`propose_changes`), never write core\
+    \ code.\n\nClaude Code is the owner's tool; AGLI never invokes the `claude` CLI.\
+    \ Core-code work that AGLI\ninitiates enters as a Moldloft ticket or proposal,\
+    \ and the owner decides who implements it.\nAGLI's delegated hands write only\
+    \ inside `work/tasks/<id>/`. Rationale:\n`workspace/moldloft/archive/graphs/default/notes/n-agli-dec-hands.md`.\n"
   created_at: '2026-11-30T17:02:48Z'
-  verified_at: '2026-11-30T17:02:48Z'
+  verified_at: '2026-11-30T17:19:41Z'
 - id: 117
   graph_id: default
   target_type: note
   target_id: n-agli-dec-moldloft-governance
   repo: aglibot
   kind: file
-  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
-  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
+  ref: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
+  pinned_sha: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
   path: AGENTS.md
-  start_line: 16
-  end_line: 50
+  start_line: 22
+  end_line: 56
   symbol: Mandatory Lifecycle Gates / Automatic Rejection Grounds
   claim: 根级 AGENTS.md 定义四阶段强制门禁（DoR、Director proposed 边界重定位/扩范围纪律、pre-push 真相门禁、DoD）及五项自动拒收红线。
-  content_hash: 41f25d959f46d0c2bedc1424c900444c78b27d93794e33ed9d730b52aae4bf46
+  content_hash: e1f7a2733fb3b0d2cb00d64d665e766a6d50ffc1b93ab5c5517106f7fd0f4503
   excerpt: "### Mandatory Lifecycle Gates (Default `pre-push` Enforced)\n\nEvery non-exempt\
     \ change (new feature, behavior change, contract/state/safety fix, refactor, or\
-    \ boundary\nchange; see exemptions in [docs/MOLDLOFT_WORKFLOW.md](docs/MOLDLOFT_WORKFLOW.md#43-explicit-exemptions-preventing-bureaucracy))\n\
+    \ boundary\nchange; see exemptions in [docs/moldloft/anchors-and-gates.md](docs/moldloft/anchors-and-gates.md#1-explicit-exemptions))\n\
     must pass four gates:\n\n1. **Pre-Flight (DoR):** Start only `ready` tickets (`ops/moldloft.ps1\
     \ ready --json` or MCP `get_ready_work`).\n   Inspect the ticket, neighbors, and\
     \ anchor drift (`get_item(..., include_drift=true)`) before coding.\n   If `review_notes`\
@@ -2299,50 +2300,7 @@
     \ `workspace/moldloft/archive/`;\n- A directed writer guessed past an ambiguity\
     \ or stale `assumption` instead of stopping.\n"
   created_at: '2026-11-30T17:02:49Z'
-  verified_at: '2026-11-30T17:02:49Z'
-- id: 118
-  graph_id: default
-  target_type: note
-  target_id: n-agli-dec-moldloft-governance
-  repo: aglibot
-  kind: file
-  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
-  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
-  path: docs/MOLDLOFT_WORKFLOW.md
-  start_line: 57
-  end_line: 75
-  symbol: Gate 2 — In-Flight
-  claim: 通用治理手册明确授权 Director 基于项目理解与精神领会挂 proposed 决策实施边界重定位与范围扩大，同时保持受指导写手 Stop-and-Propose
-    与 L4 主人审批底线。
-  content_hash: a35fdfc5fbdba3f3ff458c82370dc18a69be9c314b860a5b1292adaa7dcfb287
-  excerpt: "### 3.2 Gate 2 — In-Flight (Boundary Re-scoping & Decision Discipline)\n\
-    Reality often reveals edge cases mid-implementation. Handle them by role:\n\n\
-    - **Director (Allowed Autonomous Re-scoping with Explicit Declaration)**:\n  -\
-    \ A Director **is authorized** to re-locate technical boundaries or expand task\
-    \ scope when grounded in a clear understanding of the codebase and the project's\
-    \ spirit/design intent.\n  - **Mandatory condition**: the Director must declare\
-    \ the call **immediately** by creating (or updating) a `decision` note in `state:\
-    \ proposed` linked to the ticket (`relates`). The note must state:\n    1. **Problem\
-    \ / Trigger** (what was discovered in code or testing);\n    2. **Boundary / Scope\
-    \ Change** (what changed relative to the original ticket);\n    3. **Alignment\
-    \ Rationale** (why this aligns with project spirit/invariants);\n    4. **Anchor\
-    \ plan** (pinned to merged code once committed).\n  - The Director may proceed\
-    \ with implementation and review without stalling, while the Owner/PM reviews\
-    \ and transitions the note to `accepted` (or overturns/revises it) cleanly at\
-    \ merge/review time.\n  - **Hard floor**: Owner-only boundaries (e.g., L4 configuration,\
-    \ security/privacy downgrades, irreversible production/data changes) always require\
-    \ explicit Owner sign-off before shipping.\n- **Implementer (Strict Stop-and-Propose)**:\n\
-    \  - Must not silently add unrequested guards, rewrite contracts, or broaden file\
-    \ touch lists.\n  - On discovering an unstated race, contract gap, or scope conflict,\
-    \ stop and either hand back to the Director or submit a `question` / `propose_changes`\
-    \ batch.\n- **No Retrospective Batch Confessions**:\n  - Do not accumulate undocumented\
-    \ technical or PM rulings for days and dump them into a single retrospective log\
-    \ after deployment.\n  - **P0 Emergency Exception**: during an active production\
-    \ outage, stop the bleeding first; within **24 hours**, file the `decision` note,\
-    \ pin its Git anchors, and attach an `evidence` note summarizing the incident.\n\
-    \n"
-  created_at: '2026-11-30T17:02:50Z'
-  verified_at: '2026-11-30T17:02:50Z'
+  verified_at: '2026-11-30T17:19:42Z'
 - id: 119
   graph_id: default
   target_type: note
@@ -2442,3 +2400,97 @@
     \ >&2\n    exit 2\nfi\n"
   created_at: '2026-11-30T17:02:51Z'
   verified_at: '2026-11-30T17:02:51Z'
+- id: 121
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-governance
+  repo: aglibot
+  kind: file
+  ref: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
+  pinned_sha: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
+  path: docs/MOLDLOFT_WORKFLOW.md
+  start_line: 1
+  end_line: 18
+  symbol: RACI Role Router
+  claim: 精简版总览路由按 RACI 将 Owner/PM、Director、Implementer、Proposer 隔离至各自独立子文件，降低上下文消耗与角色串台幻觉。
+  content_hash: 8af99c97edcad5b17d32ef9902b021e2c3596e80744c4557a634620c021d5158
+  excerpt: '# Moldloft Engineering Governance & Workflow Index
+
+
+    > **Context-Budget Rule**: Read **only** the single role file assigned to you
+    below. Do not load other roles'' procedures into your context. Load `anchors-and-gates.md`
+    only when pinning/repairing Git anchors or resolving a `pre-push` failure.
+
+
+    Moldloft v2 is the **single source of truth** for product requirements, execution
+    dependencies, explicit assumptions, technical decisions, and Git code evidence.
+    Chat transcripts, verbal agreements, and code comments do not supersede Moldloft
+    records.
+
+
+    ## 1. RACI Role Router (Load Your File Only)
+
+
+    | Role | Read This File | Primary Responsibility |
+
+    | --- | --- | --- |
+
+    | **Owner / PM** | [docs/moldloft/owner-pm.md](moldloft/owner-pm.md) | Product
+    intent, L4 boundaries, `assumption` adoption, proposal approval SLA, final ruling
+    on `proposed` decisions, weekly hygiene |
+
+    | **Director (Direct Writer)** | [docs/moldloft/director.md](moldloft/director.md)
+    | Ticket/DAG planning, autonomous project-aligned boundary re-scoping & scope
+    expansion via `proposed` `decision` notes, diff & anchor review |
+
+    | **Implementer (Directed Writer)** | [docs/moldloft/implementer.md](moldloft/implementer.md)
+    | Execute `ready` Director-planned tickets strictly within scope, Stop-and-Propose
+    on ambiguity, pre-push self-check, hand-back receipt |
+
+    | **Proposer (Read-Only / Audit)** | [docs/moldloft/proposer.md](moldloft/proposer.md)
+    | Read graph, run `verify_ground_truth`, submit structured MCP `propose_changes`
+    batches, file `evidence`/`challenges` |
+
+    | **Shared Reference (On-Demand)** | [docs/moldloft/anchors-and-gates.md](moldloft/anchors-and-gates.md)
+    | Exemptions, Git anchor pinning/status SOP, historical baseline SHA rule, `check-moldloft`
+    & `pre-push` gate |
+
+
+    ## 2. Four Lifecycle Gates (Shared Summary)
+
+
+    '
+  created_at: '2026-11-30T17:19:44Z'
+  verified_at: '2026-11-30T17:19:44Z'
+- id: 122
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-governance
+  repo: aglibot
+  kind: file
+  ref: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
+  pinned_sha: 5d741c22a577237e7ffcc14f7acd7ecc21657e9d
+  path: docs/moldloft/director.md
+  start_line: 14
+  end_line: 24
+  symbol: Autonomous Boundary Re-scoping & Scope Expansion
+  claim: Director 独立手册授权其基于项目理解与精神领会挂 proposed 决策实施边界重定位与范围扩大，并保留 L4 主人签字底线。
+  content_hash: 665108ccf4bb9707ba1172cba4c23b57ccd7fe17dab5627f6bb3565fa6c1412f
+  excerpt: "## 2. In-Flight: Autonomous Boundary Re-scoping & Scope Expansion\n\n\
+    - You **are authorized** to re-locate technical boundaries or expand task scope\
+    \ when grounded in a clear understanding of the codebase and alignment with the\
+    \ project's spirit/design intent.\n- **Mandatory Condition (Immediate Declaration)**:\
+    \ Create (or update) a `decision` note with `state: proposed` linked (`relates`)\
+    \ to the ticket **before continuing**, explicitly stating:\n  1. **Trigger / Problem**\
+    \ discovered in code or testing;\n  2. **Boundary / Scope Change** relative to\
+    \ the original ticket;\n  3. **Project-Spirit Rationale** explaining why it aligns\
+    \ with invariants;\n  4. **Anchor Plan** (pinned to merged code once committed).\n\
+    - You may keep shipping and reviewing without blocking flow; the Owner reviews\
+    \ and transitions the note to `accepted` (or overturns it) at merge.\n- **Hard\
+    \ Floor**: Owner-only L4 boundaries (`config/`, security/privacy downgrades, irreversible\
+    \ production/data actions) always require explicit Owner sign-off **before** shipping.\n\
+    - **No Retrospective Batch Logging**: Never accumulate unlogged rulings for days\
+    \ and dump them into a single retrospective log (P0 outage exception: stop the\
+    \ bleeding first, then file `decision` + anchors + `evidence` within 24h).\n"
+  created_at: '2026-11-30T17:19:44Z'
+  verified_at: '2026-11-30T17:19:44Z'
