@@ -1,19 +1,19 @@
 ---
 id: n-agli-dec-moldloft-governance
 graph_id: default
-version: 11
+version: 12
 title: 'Moldloft governance workflow: Director proposed re-scoping, default pre-push
   gate, and anchor hygiene'
 kind: decision
-state: proposed
+state: accepted
 in_graph: true
 summary: 主人 2026-12-01 确认 Moldloft 治理规范方向并要求按 RACI 拆分子文件降上下文消耗与幻觉：通用总览路由 + 分角色独立手册（owner-pm
   / director / implementer / proposer / anchors-and-gates）、Director 挂 proposed 边界重定位/扩范围、默认
-  pre-push 门禁与存量锚点修复。待审阅最终变更后转为 accepted。 Owner approved Moldloft governance on 2026-12-01
-  and directed splitting the workflow into RACI role-scoped subfiles to reduce context
-  load and role-bleed hallucination. Pending final diff acceptance.
+  pre-push 门禁与存量锚点修复。主人 2026-12-01 已正式签字 accepted。 Owner approved Moldloft governance
+  on 2026-12-01 and directed splitting the workflow into RACI role-scoped subfiles
+  to reduce context load and role-bleed hallucination. Accepted by owner on 2026-12-01.
 created_at: '2026-11-30T17:01:55Z'
-updated_at: '2026-11-30T17:19:44Z'
+updated_at: '2026-11-30T17:27:10Z'
 adopted_body_hash: null
 links:
 - relation: relates

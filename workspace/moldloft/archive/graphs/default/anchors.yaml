@@ -2494,3 +2494,53 @@
     \ bleeding first, then file `decision` + anchors + `evidence` within 24h).\n"
   created_at: '2026-11-30T17:19:44Z'
   verified_at: '2026-11-30T17:19:44Z'
+- id: 123
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-mirror
+  repo: aglibot
+  kind: file
+  ref: cba25108946e6a71770b0f2a35f8d93f574bbffe
+  pinned_sha: cba25108946e6a71770b0f2a35f8d93f574bbffe
+  path: ops/moldloft.ps1
+  start_line: 19
+  end_line: 23
+  symbol: ops/moldloft.ps1
+  claim: AGLIbot CLI 包装脚本默认通过 --mirror 指向 workspace/moldloft/archive，在所有已提交写操作后自动增量同步归档。
+  content_hash: c5394a6614e20bafa7c26eecd6981e54a584a64bf7c434289452c284ebf433ec
+  excerpt: '$cli = [string[]]$(if ($args.Count) { $args } else { ''serve'', ''--listen''
+    })
+
+    $db = Join-Path $root ''workspace\moldloft\data\moldloft.db''
+
+    $archive = Join-Path $root ''workspace\moldloft\archive''
+
+    & $exe --db $db --repo "aglibot=$root" --mirror $archive @cli
+
+    exit $LASTEXITCODE
+
+    '
+  created_at: '2026-11-30T17:34:06Z'
+  verified_at: '2026-11-30T17:34:06Z'
+- id: 124
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-mirror
+  repo: aglibot
+  kind: file
+  ref: cba25108946e6a71770b0f2a35f8d93f574bbffe
+  pinned_sha: cba25108946e6a71770b0f2a35f8d93f574bbffe
+  path: AGENTS.md
+  start_line: 8
+  end_line: 12
+  symbol: Usage & auto-mirror
+  claim: 根级 AGENTS.md 声明 ops/moldloft.ps1 默认启用 --mirror 自动镜像，保留手动 export 作为兜底。
+  content_hash: 200549f9287edfab485718f681d06ea0a0ae093358086829016754edaa922783
+  excerpt: "- **Usage & auto-mirror:** Run `ops/moldloft.ps1` with no arguments for\
+    \ the workbench (http://127.0.0.1:8787,\n  bound to LAN), or pass CLI args (`ready\
+    \ --json`, `ls --notes`, `verify --json`, `mcp`). Make live edits\n  only through\
+    \ the CLI, workbench, or MCP proposals; never write SQLite directly. Never hand-edit\n\
+    \  `workspace/moldloft/archive/`; `ops/moldloft.ps1` auto-mirrors it via `--mirror`\
+    \ on committed writes\n  (manual fallback: `ops/moldloft.ps1 export workspace/moldloft/archive`).\n"
+  created_at: '2026-11-30T17:34:07Z'
+  verified_at: '2026-11-30T17:34:07Z'
