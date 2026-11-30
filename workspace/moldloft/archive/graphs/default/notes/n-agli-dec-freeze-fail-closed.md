@@ -1,7 +1,7 @@
 ---
 id: n-agli-dec-freeze-fail-closed
 graph_id: default
-version: 3
+version: 4
 title: 'Freeze fails closed: unreadable flag starts frozen; /freeze stops work before
   persisting'
 kind: decision
@@ -11,7 +11,7 @@ summary: '冻结失败时保持冻结：读不到标志就冻结启动；/freeze
   closed: an unreadable flag starts frozen; /freeze closes admission and stops jobs
   before persisting; both entry points share freeze().'
 created_at: '2026-11-30T16:19:46Z'
-updated_at: '2026-11-30T16:20:24Z'
+updated_at: '2026-11-30T16:59:54Z'
 adopted_body_hash: null
 links:
 - relation: relates

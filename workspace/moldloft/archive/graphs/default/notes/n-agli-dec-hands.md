@@ -1,7 +1,7 @@
 ---
 id: n-agli-dec-hands
 graph_id: default
-version: 3
+version: 4
 title: 'Delegation: Claude Code is the owner''s; core code goes through Moldloft (DSH
   and gate clauses superseded 2026-11-23)'
 kind: decision
@@ -23,7 +23,7 @@ summary: '2026-11-23 部分被取代：DSH 条款见 n-agli-dec-research-native�
   and Opus write core code directly; Sol (gpt-6.2-sol) only for well-defined tasks
   directed by Astra or Opus; deepseek-v4.1-flash-1017 is parked.'
 created_at: '2026-11-23T05:36:44Z'
-updated_at: '2026-11-29T18:00:28Z'
+updated_at: '2026-11-30T17:02:48Z'
 adopted_body_hash: null
 links:
 - relation: relates

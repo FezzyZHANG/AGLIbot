@@ -24,11 +24,11 @@
   target_id: 30
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/main.rs
-  start_line: 180
-  end_line: 184
+  start_line: 201
+  end_line: 205
   symbol: recv_work
   claim: 主循环从事件队列调用 recv_work 取得一份待办工作，并交给 bot.handle 一次。
   content_hash: 38a9d0529aebc30ad3abf3aa1756a88f8913d52023d4717fa5780eeea6a9e840
@@ -37,7 +37,7 @@
     \ tokio::select! {\n                    _ = &mut signal => break,\n          \
     \          _ = bot.handle(work) => {}\n                },\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:44Z'
 - id: 3
   graph_id: default
   target_type: ticket
@@ -66,11 +66,11 @@
   target_id: 40
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/work/board.rs
-  start_line: 255
-  end_line: 261
+  start_line: 260
+  end_line: 266
   symbol: Board::recover
   claim: 看板恢复时从存储取回被恢复的活动任务，并为每个任务补记回到 Inbox 的日志。
   content_hash: 5be9496be03e17db56828cb37970c646937fead051603ec88e2ee3a4c0465c0e
@@ -79,7 +79,7 @@
     \ {\n            self.log(id, &task_status_line(TaskStatus::Inbox, RECOVERY_NOTE))?;\n\
     \        }\n        Ok(recovered.len())\n    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:45Z'
 - id: 5
   graph_id: default
   target_type: ticket
@@ -109,11 +109,11 @@
   target_id: 41
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/work/board.rs
-  start_line: 188
-  end_line: 197
+  start_line: 193
+  end_line: 202
   symbol: Board::mark_followups_consumed
   claim: 看板按任务 ID、补充消息的序号上限和研究轮次，把消费进度交给存储层记录。
   content_hash: 4c2908f29dc76e088f339ce5eeccd50922fab149059b7e150045557c6d6f4e14
@@ -122,7 +122,7 @@
     \        self.store\n            .mark_task_followups_consumed(id, up_to_seq,\
     \ round)\n            .await\n    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:46Z'
 - id: 7
   graph_id: default
   target_type: ticket
@@ -142,66 +142,6 @@
     \      job,\n            ReviewCategory::Verify,\n            &subject,\n    \
     \        &review_evidence,\n            round,\n            max_seq,\n       \
     \ )\n        .await?;\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 8
-  graph_id: default
-  target_type: ticket
-  target_id: 53
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 9
-  graph_id: default
-  target_type: ticket
-  target_id: 55
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
 - id: 10
@@ -322,36 +262,6 @@
     \                loaded.push((number, media.sender));\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
-- id: 15
-  graph_id: default
-  target_type: ticket
-  target_id: 56
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
 - id: 16
   graph_id: default
   target_type: ticket
@@ -382,66 +292,6 @@
     proof.
 
     '
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 17
-  graph_id: default
-  target_type: ticket
-  target_id: 57
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 18
-  graph_id: default
-  target_type: ticket
-  target_id: 59
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
 - id: 19
@@ -514,36 +364,6 @@
     \ text.description,\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
-- id: 21
-  graph_id: default
-  target_type: ticket
-  target_id: 60
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
 - id: 22
   graph_id: default
   target_type: ticket
@@ -570,66 +390,6 @@
     \       .collect();\n    scored.sort_by(|a, b| b.0.total_cmp(&a.0));\n    scored.into_iter().take(OFFERED).map(|(_,\
     \ record)| Offer { id: record.hash.chars().take(ID_LEN).collect(), record }).collect()\n\
     }\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 23
-  graph_id: default
-  target_type: ticket
-  target_id: 61
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 24
-  graph_id: default
-  target_type: ticket
-  target_id: 62
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
 - id: 25
@@ -660,126 +420,6 @@
     LocalOnly.
 
     '
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 26
-  graph_id: default
-  target_type: ticket
-  target_id: 63
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 27
-  graph_id: default
-  target_type: ticket
-  target_id: 64
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 28
-  graph_id: default
-  target_type: ticket
-  target_id: 65
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 29
-  graph_id: default
-  target_type: ticket
-  target_id: 66
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
 - id: 30
@@ -814,77 +454,17 @@
     '
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
-- id: 31
-  graph_id: default
-  target_type: ticket
-  target_id: 67
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 32
-  graph_id: default
-  target_type: ticket
-  target_id: 68
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: L4 配置和边界由所有者负责，核心代码允许 Astra 和 Opus 直接写入，也允许指定模型在其指导下写入。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
 - id: 33
   graph_id: default
   target_type: ticket
   target_id: 79
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/mind/context.rs
-  start_line: 77
-  end_line: 80
+  start_line: 78
+  end_line: 81
   symbol: build_l2
   claim: L2 会话框架接收经过隐私过滤的召回文本并将其拼入提示。
   content_hash: 11ed9d2f08c0bf6ea2fd9b06789b279b2ed3760001270b3c1a3c7afa3e1c2cbf
@@ -893,7 +473,7 @@
     \ &str, recap: &[RecapLine], tasks: &str) -> String {\n    let mut out = format!(\"\
     # 会话框架\\n\\n## 场合\\n\\n{setting}\\n\\n## 对方\\n\\n{who}\");\n    out.push_str(memory);\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:47Z'
 - id: 34
   graph_id: default
   target_type: ticket
@@ -944,18 +524,18 @@
   target_id: 80
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/mind/context.rs
-  start_line: 118
-  end_line: 121
+  start_line: 119
+  end_line: 122
   symbol: tail
   claim: 逐轮备注在这里逐条写入消息的「当前状态」，可承载当轮命中的群黑话释义。
   content_hash: 84aa0c1a9816f3397572a08529bf254c20f83b4c76f32cd247da8ff3f3210996
   excerpt: "    for note in notes {\n        out.push_str(&format!(\"\\n{note}\"));\n\
     \    }\n    out.push_str(\"\\n</当前状态>\");\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:48Z'
 - id: 37
   graph_id: default
   target_type: ticket
@@ -994,18 +574,18 @@
   target_id: 81
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/mind/context.rs
-  start_line: 61
-  end_line: 64
+  start_line: 62
+  end_line: 65
   symbol: build_l1
   claim: L1 构建器从角色目录依次读取各个已列出的文件，将全文写入提示。
   content_hash: db21a86f7581306d608feb392402dbdf5c28303fb24fb6f9085e55a9a82320b1
   excerpt: "    for (title, rel) in L1_SECTIONS {\n        let text = read_norm(&mind_dir.join(rel))?;\n\
     \        out.push_str(&format!(\"\\n\\n## {title}\\n\\n{text}\"));\n    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:48Z'
 - id: 39
   graph_id: default
   target_type: ticket
@@ -1091,36 +671,6 @@
     '
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
-- id: 42
-  graph_id: default
-  target_type: ticket
-  target_id: 84
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: 本票涉及的核心代码须遵守仓库的实现者资格，L4 修改仅限所有者。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
 - id: 43
   graph_id: default
   target_type: ticket
@@ -1139,36 +689,6 @@
     `n-agli-q-growth-deidentification`，既有 `n-agli-dec-widen` 决策保留并关联该复核。
 
     '
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 44
-  graph_id: default
-  target_type: ticket
-  target_id: 85
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: 本票涉及的核心代码须遵守仓库的实现者资格，L4 修改仅限所有者。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
 - id: 45
@@ -1204,48 +724,18 @@
   target_id: 85
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/store/mod.rs
-  start_line: 453
-  end_line: 454
+  start_line: 465
+  end_line: 466
   symbol: Store::create_review / Store::save_review
   claim: 当前存储接口用 create_review 接收 NewReview 并返回 ReviewItem，另设 save_review 保存已有项。
   content_hash: 3e59c2e2dee902487ade16fdbb75625d99c3775068ff238391b949f1aaacc86f
   excerpt: "        fn create_review(new: NewReview) -> ReviewItem;\n        fn save_review(r:\
     \ &ReviewItem) -> ();\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 47
-  graph_id: default
-  target_type: ticket
-  target_id: 86
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: Who may write core code
-  claim: 本票涉及的核心代码须遵守仓库的实现者资格，L4 修改仅限所有者。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:49Z'
 - id: 48
   graph_id: default
   target_type: ticket
@@ -1326,11 +816,11 @@
   target_id: 86
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/store/mongo.rs
-  start_line: 237
-  end_line: 241
+  start_line: 241
+  end_line: 245
   symbol: MongoStore::save
   claim: Mongo 的通用保存方法按 _id 替换文档，匹配不到时会插入新文档。
   content_hash: fcadde5f90b6d66fd98d577b11574fd951e336af2af162079df93948e360fc22
@@ -1339,37 +829,7 @@
     \ { \"_id\": id }, to_bson_doc(value, Some(id.into()))?)\n            .upsert(true)\n\
     \            .await?;\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 52
-  graph_id: default
-  target_type: ticket
-  target_id: 87
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 16
-  end_line: 28
-  symbol: ''
-  claim: 项目将 src/ 列入核心代码，限制可写入的模型，并规定 L4 的配置和边界只能由主人修改。
-  content_hash: b5411095bdb78a654e8af4be1a151236a929629535f188f37acac60712fed361
-  excerpt: "Core code is `src/` and anything at L3 or above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\n\
-    L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evolution\
-    \ gate\n(`evolution/gate.rs`) was retired with the owner's sign-off on 2026-11-23;\
-    \ core code now ships only\nthrough Git and `ops/deploy.ps1`, and bringing a gate\
-    \ back is itself an L4 change the owner starts.\n\n- **Direct writers:** Astra\
-    \ (`gpt-6-astra`, via Codex) and Opus (via the owner's Claude Code).\n- **Directed\
-    \ writer:** `deepseek-v4.1-flash-1017`, only for well-defined tasks. A task is\n\
-    \  well-defined when an advanced model (Astra or Opus) directs it: the director\
-    \ writes the\n  plan, names the files and interfaces to touch and the tests that\
-    \ decide acceptance, and\n  reviews the resulting diff before it reaches the owner.\
-    \ The directed model does not widen\n  scope; on ambiguity it stops and hands\
-    \ back to the director instead of guessing.\n- **Everyone else** (other models,\
-    \ and AGLI's own chat/judge models) may read and propose,\n  never write core\
-    \ code.\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:50Z'
 - id: 53
   graph_id: default
   target_type: ticket
@@ -1442,11 +902,11 @@
   target_id: 87
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/control.rs
-  start_line: 152
-  end_line: 156
+  start_line: 155
+  end_line: 159
   symbol: JobRegistry::stop_all
   claim: stop_all 从当前作业注册表中取出取得停止权的任务，然后中止并等待这些任务。
   content_hash: b1b067c7e6f65727eb3d8deb725cdcd8adbb84be02b0914c8301a7222cf4a7f4
@@ -1455,18 +915,18 @@
     \ .map(|(_, job)| (job.id.clone(), job)).collect();\n        abort_and_join(stopped).await\n\
     \    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:50Z'
 - id: 57
   graph_id: default
   target_type: ticket
   target_id: 87
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/main.rs
-  start_line: 121
-  end_line: 130
+  start_line: 142
+  end_line: 151
   symbol: run
   claim: 入口把事件放入无界队列，再由独立任务逐个等待有界 actor 通道接收。
   content_hash: fa5c1d174eb80561cc267f4497f742ead3c5096cf16242dd7d819e6e6f025620
@@ -1477,7 +937,7 @@
     \ move {\n            while let Some(event) = pending.recv().await {\n       \
     \         if tx.send(event).await.is_err() { break }\n            }\n        })\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:51Z'
 - id: 58
   graph_id: default
   target_type: ticket
@@ -1560,11 +1020,11 @@
   target_id: 94
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/mind/reflect.rs
-  start_line: 161
-  end_line: 168
+  start_line: 162
+  end_line: 169
   symbol: extract_messages
   claim: 反思逐条等待 add_fact 成功，处理完事实后才持久化该命名空间的提取水位。
   content_hash: 45ed59448781d3d79113dd38b95177a75a347cefcbf7acfde17c89d0ee41cc52
@@ -1574,7 +1034,7 @@
     \ }).await?;\n        out.facts += 1;\n    }\n    store.kv_set(&watermark_key(ns),\
     \ json!(through.unwrap_or(last.ts).to_rfc3339())).await?;\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:52Z'
 - id: 62
   graph_id: default
   target_type: ticket
@@ -1612,11 +1072,11 @@
   target_id: 95
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/bot/commands.rs
-  start_line: 153
-  end_line: 157
+  start_line: 198
+  end_line: 202
   symbol: run_command
   claim: 手动 /digest 在返回摘要文本之前就持久化这些事项的通知标记。
   content_hash: 2cb58800186a745e3938a563949e560af45081da1329944fe66e2f55a7ccb0c6
@@ -1624,18 +1084,18 @@
     \ {\n                Some((text, ids)) => {\n                    judge::mark_notified(&self.store,\
     \ &ids).await?;\n                    text\n                }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:53Z'
 - id: 64
   graph_id: default
   target_type: ticket
   target_id: 95
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/bot/ingress.rs
-  start_line: 445
-  end_line: 449
+  start_line: 455
+  end_line: 459
   symbol: on_message
   claim: 主人命令先等待 command 返回结果，随后才通过 send_plain 投递回复。
   content_hash: ee5e1c6cabb4e1c3002a834282226c97a14e7f89790917940ed9f96733acccd1
@@ -1645,7 +1105,7 @@
     \ &env).await;\n            return self.send_plain(&ctx, &reply).await;\n    \
     \    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:54Z'
 - id: 65
   graph_id: default
   target_type: ticket
@@ -1664,33 +1124,6 @@
     \ fresh.into_iter().map(|r| r.id).collect())))\n}\n\npub async fn mark_notified(store:\
     \ &Store, ids: &[u64]) -> Result<()> {\n    store.mark_reviews_notified(ids).await\n\
     }\n"
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 66
-  graph_id: default
-  target_type: ticket
-  target_id: 104
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 21
-  end_line: 31
-  symbol: ''
-  claim: 项目列出核心代码的直接和受指导写入者，并规定由主人决定 AGLI 发起的核心工单由谁实施。
-  content_hash: 1e2390d36a9754c04e4ae43a1c0fb01e07bfd80924530c1c8c2065e562fce071
-  excerpt: "- **Direct writers:** Astra (`gpt-6-astra`, via Codex) and Opus (via the\
-    \ owner's Claude Code).\n- **Directed writer:** `deepseek-v4.1-flash-1017`, only\
-    \ for well-defined tasks. A task is\n  well-defined when an advanced model (Astra\
-    \ or Opus) directs it: the director writes the\n  plan, names the files and interfaces\
-    \ to touch and the tests that decide acceptance, and\n  reviews the resulting\
-    \ diff before it reaches the owner. The directed model does not widen\n  scope;\
-    \ on ambiguity it stops and hands back to the director instead of guessing.\n\
-    - **Everyone else** (other models, and AGLI's own chat/judge models) may read\
-    \ and propose,\n  never write core code.\n\nClaude Code is the owner's tool; AGLI\
-    \ never invokes the `claude` CLI. Core-code work that AGLI\ninitiates enters as\
-    \ a Moldloft ticket or proposal, and the owner decides who implements it.\n"
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
 - id: 67
@@ -1748,7 +1181,7 @@
   start_line: 66
   end_line: 71
   symbol: ''
-  claim: 部署先写入包含两个可执行文件的发布指针，再依次调用主程序和贴纸网页的重启脚本。
+  claim: 在 eef70f3（修复前基线），部署先写入包含两个可执行文件的发布指针，再依次调用主程序和贴纸网页的重启脚本。
   content_hash: d53c778d1ebb86a58bdd00756634048c78b85e370be4dfdba6f1ff4f0709bae9
   excerpt: "$release = [ordered]@{ commit = $target; exe = $exe; exe_sha256 = (Get-FileHash\
     \ -Algorithm SHA256 -LiteralPath $exe).Hash.ToLower()\n    stickers_web_exe =\
@@ -1759,7 +1192,7 @@
     \ $rt -Restart\n& (Join-Path $PSScriptRoot 'start-stickers-web.ps1') -Runtime\
     \ $rt -Restart\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:58Z'
 - id: 70
   graph_id: default
   target_type: ticket
@@ -1772,7 +1205,7 @@
   start_line: 20
   end_line: 27
   symbol: ''
-  claim: 重启路径核对记录的旧进程和可执行文件后，停止该进程并等待其退出。
+  claim: 在 eef70f3（修复前基线），重启路径核对记录的旧进程和可执行文件后，停止该进程并等待其退出。
   content_hash: af1e2ef23faf893b7ade10638c18ebcdc62337aecb6e81e6686c84f61dff385b
   excerpt: "if ($Restart -and (Test-Path -LiteralPath $current)) {\n    $old = Get-Content\
     \ -Raw -LiteralPath $current | ConvertFrom-Json\n    $proc = Get-Process -Id $old.pid\
@@ -1782,7 +1215,7 @@
     \ Win32_Process -Filter \"ProcessId=$($old.pid)\").ParentProcessId\n        Stop-Process\
     \ -Id $old.pid -Confirm:$false\n        $proc.WaitForExit(30000) | Out-Null\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:58Z'
 - id: 71
   graph_id: default
   target_type: ticket
@@ -1795,7 +1228,7 @@
   start_line: 26
   end_line: 33
   symbol: main
-  claim: 命令入口仅对 migrate-bson 和 stickers-recaption 提前分派，其他参数继续进入常规启动流程。
+  claim: 在 eef70f3（修复前基线），命令入口仅对 migrate-bson 和 stickers-recaption 提前分派，其他参数继续进入常规启动流程。
   content_hash: 390404df0316ca853f0acfc9ef5c3ba188d35aff6b228d12040d66c77d7d8c85
   excerpt: "    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(\"\
     migrate-bson\")) {\n        return store::migrate::run(std::env::args_os().skip(2)).await;\n\
@@ -1805,7 +1238,7 @@
     \ and still lands in a file.\n    let log_writer = match std::env::var_os(\"AGLI_LOG_FILE\"\
     ) {\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:59Z'
 - id: 72
   graph_id: default
   target_type: ticket
@@ -1818,7 +1251,7 @@
   start_line: 61
   end_line: 73
   symbol: run
-  claim: migrate-bson 只接受 --dry-run 或 --apply 参数，随后按运行配置连接 MongoDB。
+  claim: 在 eef70f3（修复前基线），migrate-bson 只接受 --dry-run 或 --apply 参数，随后按运行配置连接 MongoDB。
   content_hash: 30a94f20ba28fcfd357d2835c68652e59490a890e66356cc1fcadb894c2464cb
   excerpt: "    for arg in args {\n        match arg.to_str() {\n            Some(\"\
     --apply\") => apply = true,\n            Some(\"--dry-run\") => dry_run = true,\n\
@@ -1828,7 +1261,7 @@
     \        .unwrap_or(std::env::current_dir()?);\n    let cfg = Config::load(&root)?;\n\
     \    let store = MongoStore::connect(&cfg.runtime.mongo).await?;\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:00Z'
 - id: 73
   graph_id: default
   target_type: ticket
@@ -1841,7 +1274,7 @@
   start_line: 412
   end_line: 418
   symbol: Store::open
-  claim: 启动存储时检查旧 Mongo schema，发现旧结构即返回错误并要求停机执行 migrate-bson --apply。
+  claim: 在 eef70f3（修复前基线），启动存储时检查旧 Mongo schema，发现旧结构即返回错误并要求停机执行 migrate-bson --apply。
   content_hash: c2a72f97e704b224113ac2d4195789f53f7f76e4a438950fb0b5cd0d8e53ed13
   excerpt: "        let legacy = migrate::has_legacy_schema(&store)\n            .await\n\
     \            .map_err(|_| anyhow::anyhow!(\"MongoDB startup: could not inspect\
@@ -1849,7 +1282,7 @@
     \        \"MongoDB startup: legacy storage detected; run migrate-bson --apply\
     \ while AGLIbot is stopped\"\n        );\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:01Z'
 - id: 74
   graph_id: default
   target_type: ticket
@@ -1862,7 +1295,7 @@
   start_line: 168
   end_line: 177
   symbol: convert_collection
-  claim: 旧文档转换前后 ID 相同时，应用迁移会用转换后的整份文档替换原记录。
+  claim: 在 eef70f3（修复前基线），旧文档转换前后 ID 相同时，应用迁移会用转换后的整份文档替换原记录。
   content_hash: 37e08aaedf1cb439483288a17c49a56357ad719a5d80d8739963681dbd0ff5a0
   excerpt: "        let converted = convert(name, &legacy)\n            .with_context(||\
     \ format!(\"converting legacy {name} document {old_id}\"))?;\n        let new_id\
@@ -1871,7 +1304,7 @@
     \   if old_id == new_id {\n            if apply {\n                collection.replace_one(old_key,\
     \ converted).await?;\n            }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:02Z'
 - id: 75
   graph_id: default
   target_type: ticket
@@ -1884,12 +1317,12 @@
   start_line: 326
   end_line: 328
   symbol: MongoStore::episodes
-  claim: Mongo 的 episodes 读取直接扫描整个 episodes 集合，读取入口未筛除已归档原文。
+  claim: 在 eef70f3（修复前基线），Mongo 的 episodes 读取直接扫描整个 episodes 集合，读取入口未筛除已归档原文。
   content_hash: f6fb46e7e86ff787c7a7278f44fad2d14c51867f6fb1d2dde7497830f2bc5614
   excerpt: "    pub async fn episodes(&self) -> Result<Vec<Episode>> {\n        self.scan(\"\
     episodes\").await\n    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:02Z'
 - id: 76
   graph_id: default
   target_type: ticket
@@ -1902,11 +1335,11 @@
   start_line: 350
   end_line: 351
   symbol: TaskRecord::followups
-  claim: 任务记录将 followups 定义为带默认值的向量，旧数据缺失该字段时得到空列表。
+  claim: 在 eef70f3（修复前基线），任务记录将 followups 定义为带默认值的向量，旧数据缺失该字段时得到空列表。
   content_hash: 8c63da2dbe4e509a4b04ab1e1a59be10cd47c0d9c6a9630e65749bd165931e21
   excerpt: "    #[serde(default)]\n    pub followups: Vec<TaskFollowup>,\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:03Z'
 - id: 77
   graph_id: default
   target_type: ticket
@@ -1919,7 +1352,7 @@
   start_line: 49
   end_line: 67
   symbol: Board::open
-  claim: 旧看板导入从 board.yaml 反序列化任务，新任务按读入的记录直接保存，未合并每项任务的 followups.md。
+  claim: 在 eef70f3（修复前基线），旧看板导入从 board.yaml 反序列化任务，新任务按读入的记录直接保存，未合并每项任务的 followups.md。
   content_hash: 3a610fc3b51be62512ab929b4893ac31235fbb7cdccf32fdbb9be9fef105cc1a
   excerpt: "        let path = work_dir.join(\"board.yaml\");\n        let flag =\
     \ store.kv_get(IMPORT).await?;\n        if flag != Some(serde_json::Value::Bool(true))\n\
@@ -1934,7 +1367,7 @@
     \            }\n                    }\n                    store.kv_set(IMPORT,\
     \ true.into()).await?;\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:04Z'
 - id: 78
   graph_id: default
   target_type: ticket
@@ -1969,7 +1402,7 @@
   start_line: 119
   end_line: 132
   symbol: Telegram::fetch_file
-  claim: getFile 使用 Telegram 客户端获取路径，实际附件转交共享下载函数 urls::download。
+  claim: 在 eef70f3（修复前基线），getFile 使用 Telegram 客户端获取路径，实际附件转交共享下载函数 urls::download。
   content_hash: 1bc2b7bac115c6483cac5c28e88ceb15fdf10ead6d304bf6eae05af2a588a40c
   excerpt: "    /// Resolve a file id through the Bot API, then download it through\
     \ the shared HTTP path.\n    pub async fn fetch_file(&self, file_id: &str, max:\
@@ -1985,7 +1418,7 @@
     /bot\", \"/file/bot\", 1));\n        super::urls::download(&url, max).await\n\
     \    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:05Z'
 - id: 80
   graph_id: default
   target_type: ticket
@@ -2018,7 +1451,7 @@
   start_line: 81
   end_line: 91
   symbol: try_handle_fast_control
-  claim: 冻结命令等待 set_freeze 成功后才调用 stop_all，出错时直接返回错误。
+  claim: 在 eef70f3（修复前基线），冻结命令等待 set_freeze 成功后才调用 stop_all，出错时直接返回错误。
   content_hash: a2489a7c45bbb9e1650715346f992791949029c9fba3caf330bba3889a416edd
   excerpt: "        let freeze = cmd == \"/freeze\";\n        match set_freeze(control,\
     \ store, env.platform, freeze).await {\n            Ok(state) => {\n         \
@@ -2027,7 +1460,7 @@
     \                  None\n                };\n                (state.message().to_string(),\
     \ event)\n            }\n            Err(e) => (format!(\"出错了：{e:#}\"), None),\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:06Z'
 - id: 82
   graph_id: default
   target_type: ticket
@@ -2040,13 +1473,13 @@
   start_line: 198
   end_line: 201
   symbol: ControlPlane::load
-  claim: 启动时读取 frozen，读取出错、缺值或值不是布尔型都会回退为 false。
+  claim: 在 eef70f3（修复前基线），启动时读取 frozen，读取出错、缺值或值不是布尔型都会回退为 false。
   content_hash: bd2acc280ecf4615f9f3bd042e79749bc4ef34087b09890334a292f251a49312
   excerpt: "impl ControlPlane {\n    pub async fn load(store: &Store) -> Arc<Self>\
     \ {\n        Self::new(store.kv_get(\"frozen\").await.ok().flatten().and_then(|v|\
     \ v.as_bool()).unwrap_or(false))\n    }\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:06Z'
 - id: 83
   graph_id: default
   target_type: ticket
@@ -2059,7 +1492,7 @@
   start_line: 226
   end_line: 249
   symbol: settle_review
-  claim: 旧 Widen 审批在此保存 Approved 状态，随后落入通用确认答复。
+  claim: 在 eef70f3（修复前基线），旧 Widen 审批在此保存 Approved 状态，随后落入通用确认答复。
   content_hash: f82a278d8778ee90084cf609882964841e2d735b8034688d44a91edc46925480
   excerpt: "        item.status = if approve { ReviewStatus::Approved } else { ReviewStatus::Rejected\
     \ };\n        if !reason.is_empty() {\n            item.verdict.push_str(&format!(\"\
@@ -2077,30 +1510,7 @@
     \                format!(\"已加入看板：{}\", t.id)\n            }\n            _ =>\
     \ \"记下了。\".to_string(),\n        };\n        Ok(format!(\"#{id} 通过。{done}\"))\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 84
-  graph_id: default
-  target_type: ticket
-  target_id: 111
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 30
-  end_line: 31
-  symbol: Who may write core code
-  claim: AGLI 发起的核心代码变更进入 Moldloft，由主人决定谁来实现。
-  content_hash: bfc6b9d7b4601ec03fd502f5eabe56a7439a8c40e4b623a8df58c4bc91c57a55
-  excerpt: 'Claude Code is the owner''s tool; AGLI never invokes the `claude` CLI.
-    Core-code work that AGLI
-
-    initiates enters as a Moldloft ticket or proposal, and the owner decides who implements
-    it.
-
-    '
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T17:00:07Z'
 - id: 85
   graph_id: default
   target_type: ticket
@@ -2127,70 +1537,24 @@
     '
   created_at: '2026-11-23T19:17:11Z'
   verified_at: '2026-11-23T19:17:11Z'
-- id: 86
-  graph_id: default
-  target_type: ticket
-  target_id: 112
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 30
-  end_line: 31
-  symbol: Who may write core code
-  claim: AGLI 发起的核心代码变更进入 Moldloft，由主人决定谁来实现。
-  content_hash: bfc6b9d7b4601ec03fd502f5eabe56a7439a8c40e4b623a8df58c4bc91c57a55
-  excerpt: 'Claude Code is the owner''s tool; AGLI never invokes the `claude` CLI.
-    Core-code work that AGLI
-
-    initiates enters as a Moldloft ticket or proposal, and the owner decides who implements
-    it.
-
-    '
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
-- id: 87
-  graph_id: default
-  target_type: ticket
-  target_id: 113
-  repo: aglibot
-  kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  path: AGENTS.md
-  start_line: 30
-  end_line: 31
-  symbol: Who may write core code
-  claim: AGLI 发起的核心代码变更进入 Moldloft，由主人决定谁来实现。
-  content_hash: bfc6b9d7b4601ec03fd502f5eabe56a7439a8c40e4b623a8df58c4bc91c57a55
-  excerpt: 'Claude Code is the owner''s tool; AGLI never invokes the `claude` CLI.
-    Core-code work that AGLI
-
-    initiates enters as a Moldloft ticket or proposal, and the owner decides who implements
-    it.
-
-    '
-  created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
 - id: 88
   graph_id: default
   target_type: ticket
   target_id: 116
   repo: aglibot
   kind: file
-  ref: eef70f351dfaf3a28f96e86e99952d362d27b6d8
-  pinned_sha: eef70f351dfaf3a28f96e86e99952d362d27b6d8
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: config/runtime.yaml
   start_line: 31
   end_line: 32
   symbol: hands.research
-  claim: 仓库运行配置将 hands.research 写为 dsh，旁注仍把它描述为使用 DSH 专用配置。
-  content_hash: ed142351cf810c01c46262df179bf193999773d3cf7d76859dd63dcf02a31df4
-  excerpt: "hands:\n  research: dsh           # 研究任务交给谁：dsh / codex / off（dsh 用 data/dsh-home\
+  claim: 仓库运行配置当前将 hands.research 设为 off（搁置研究任务），旁注仍保留历史 dsh 说明。
+  content_hash: ab3ce4a3d1eabda22c58488e60d2440bcf4f09d25328453126889702327aae6e
+  excerpt: "hands:\n  research: off           # 研究任务交给谁：dsh / codex / off（dsh 用 data/dsh-home\
     \ 的 agli profile，只能搜索和抓网页）。Claude Code 只归你用，他不调用\n"
   created_at: '2026-11-23T19:17:11Z'
-  verified_at: '2026-11-23T19:17:11Z'
+  verified_at: '2026-11-30T16:59:55Z'
 - id: 89
   graph_id: default
   target_type: ticket
@@ -2283,7 +1647,7 @@
   start_line: 92
   end_line: 130
   symbol: models
-  claim: 11 月 6 日的配置记录了五个通过收图探测并标记为支持视觉的 Gemini 型号。
+  claim: 在 54b5bba（11 月 6 日），配置记录了五个通过收图探测并标记为支持视觉的 Gemini 型号。
   content_hash: 6df675849e874d045ae21bc0232f3f5b06b5462d6eecf9e57c2aaed50e9b596a
   excerpt: "  # 先使用非流式请求。2026-11-06 五个 Gemini 型号都通过了中转收图实测；\n  # chat 要求 vision，目前只有它们可选。其他提供商未实测，实测后再加\
     \ vision: true。\n  - id: gemini-3.8-flash\n    provider: gemini_relay\n    model:\
@@ -2300,7 +1664,7 @@
     \ 3.0\n  - id: gemini-4-argon-high\n    provider: gemini_relay\n    model: gemini-4-argon-high\n\
     \    stream: false\n    vision: true\n"
   created_at: '2026-11-23T19:17:13Z'
-  verified_at: '2026-11-23T19:17:13Z'
+  verified_at: '2026-11-30T16:59:56Z'
 - id: 94
   graph_id: default
   target_type: ticket
@@ -2667,11 +2031,11 @@
   target_id: n-agli-dec-freeze-fail-closed
   repo: aglibot
   kind: file
-  ref: d369bbc665d1be6416ab4d85844e6d553b086d8e
-  pinned_sha: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
   path: src/control.rs
-  start_line: 213
-  end_line: 266
+  start_line: 212
+  end_line: 265
   symbol: ''
   claim: frozen_at_start fails closed; freeze() re-asserts the flag under the admission
     lock and persists last; unfreeze persists first.
@@ -2703,7 +2067,7 @@
     \        if was_frozen {\n            persist.await?;\n            self.frozen.store(false,\
     \ Ordering::Release);\n"
   created_at: '2026-11-30T16:20:24Z'
-  verified_at: '2026-11-30T16:20:24Z'
+  verified_at: '2026-11-30T16:59:54Z'
 - id: 110
   graph_id: default
   target_type: note
@@ -2818,3 +2182,263 @@
     \ {\n            return Ok(());\n        }\n"
   created_at: '2026-11-30T16:27:02Z'
   verified_at: '2026-11-30T16:27:02Z'
+- id: 115
+  graph_id: default
+  target_type: ticket
+  target_id: 55
+  repo: aglibot
+  kind: file
+  ref: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  pinned_sha: 6da132189e62a6ca2e2dde4486dfc845bf43014d
+  path: config/models.yaml
+  start_line: 98
+  end_line: 122
+  symbol: models
+  claim: '当前仓库配置将三个 Gemini 型号（gemini-3.8-flash、gemini-4-neon、gemini-4-carbon）标记为 vision:
+    true。'
+  content_hash: 03632c741a375112c5be9aff52941513ba3630009ed18180bac2fd79a0208909
+  excerpt: "  - id: gemini-3.8-flash\n    provider: gemini_relay\n    model: gemini-3.8-flash\n\
+    \    stream: false\n    vision: true\n    q: 8.3\n    c: { input: 0.056391, cached:\
+    \ 0.005639, output: 0.281955, cache_write: 0 }\n    l: 1.0\n  - id: gemini-4-neon\n\
+    \    provider: gemini_relay\n    model: gemini-4-neon\n    stream: false\n   \
+    \ vision: true\n    q: 9.5\n    c: { input: 0.150376, cached: 0.007519, output:\
+    \ 0.751880 }   # Neon 中转价待核对，暂用原路由估值\n    l: 3.0\n  - id: gemini-4-carbon\n  \
+    \  provider: gemini_relay\n    model: gemini-4-carbon\n    stream: false\n   \
+    \ vision: true\n    reasoning_effort: true   # 2026-11-12 实测：low ~160 token/2.5\
+    \ 秒，high 3000+ token；不发则几乎不思考\n    q: 9.5\n    c: { input: 0.150376, cached: 0.007519,\
+    \ output: 0.751880 }\n    l: 3.0\n"
+  created_at: '2026-11-30T16:59:57Z'
+  verified_at: '2026-11-30T16:59:57Z'
+- id: 116
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-hands
+  repo: aglibot
+  kind: file
+  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
+  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
+  path: AGENTS.md
+  start_line: 52
+  end_line: 74
+  symbol: Who may write core code
+  claim: L4 配置和边界仅限主人；核心代码允许 Astra/Opus 作为 Director 直接写入并在声明 proposed 决策的前提下做精神对齐的边界重定位与范围扩大；Sol
+    作为受指导写手仅做良定义任务。
+  content_hash: 7530620a53c409adbfee14c07fe3d46e6a462efaf938af774774a30cc47e90b8
+  excerpt: "## Who may write core code\n\nCore code is `src/` and anything at L3 or\
+    \ above in [DESIGN section 6](docs/DESIGN.md#6-自进化与安全).\nL4 (`config/`, boundaries)\
+    \ is owner-only regardless of model. The in-process evolution gate\n(`evolution/gate.rs`)\
+    \ was retired with the owner's sign-off on 2026-11-23; core code now ships only\n\
+    through Git and `ops/deploy.ps1`, and bringing a gate back is itself an L4 change\
+    \ the owner starts.\n\n- **Direct writers (Directors):** Astra (`gpt-6.2-astra`,\
+    \ via Codex) and Opus (via the owner's Claude Code).\n  Directors write task plans\
+    \ into Moldloft tickets, may hang `proposed` `decision` notes for project-aligned\n\
+    \  boundary re-scoping and scope expansion, and review directed writers' diffs\
+    \ and anchors before Owner review.\n- **Directed writer (Implementer):** Sol (`gpt-6.2-sol`,\
+    \ via Codex), only for well-defined tasks.\n  `deepseek-v4.1-flash-1017` held\
+    \ this role until 2026-11-25 and is parked until the owner\n  restores it. A task\
+    \ is well-defined when a Director (Astra or Opus) writes the plan in the Moldloft\n\
+    \  ticket, names the files and interfaces to touch and the tests that decide acceptance,\
+    \ and reviews the\n  resulting diff and hand-back receipt before it reaches the\
+    \ owner. The directed model does not widen\n  scope; on ambiguity it stops and\
+    \ hands back to the Director instead of guessing.\n- **Everyone else (Proposers):**\
+    \ Other models, and AGLI's own chat/judge models, may read and submit\n  Moldloft\
+    \ proposals (`propose_changes`), never write core code.\n\nClaude Code is the\
+    \ owner's tool; AGLI never invokes the `claude` CLI. Core-code work that AGLI\n\
+    initiates enters as a Moldloft ticket or proposal, and the owner decides who implements\
+    \ it.\nAGLI's delegated hands write only inside `work/tasks/<id>/`. Rationale:\n\
+    `workspace/moldloft/archive/graphs/default/notes/n-agli-dec-hands.md`.\n"
+  created_at: '2026-11-30T17:02:48Z'
+  verified_at: '2026-11-30T17:02:48Z'
+- id: 117
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-governance
+  repo: aglibot
+  kind: file
+  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
+  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
+  path: AGENTS.md
+  start_line: 16
+  end_line: 50
+  symbol: Mandatory Lifecycle Gates / Automatic Rejection Grounds
+  claim: 根级 AGENTS.md 定义四阶段强制门禁（DoR、Director proposed 边界重定位/扩范围纪律、pre-push 真相门禁、DoD）及五项自动拒收红线。
+  content_hash: 41f25d959f46d0c2bedc1424c900444c78b27d93794e33ed9d730b52aae4bf46
+  excerpt: "### Mandatory Lifecycle Gates (Default `pre-push` Enforced)\n\nEvery non-exempt\
+    \ change (new feature, behavior change, contract/state/safety fix, refactor, or\
+    \ boundary\nchange; see exemptions in [docs/MOLDLOFT_WORKFLOW.md](docs/MOLDLOFT_WORKFLOW.md#43-explicit-exemptions-preventing-bureaucracy))\n\
+    must pass four gates:\n\n1. **Pre-Flight (DoR):** Start only `ready` tickets (`ops/moldloft.ps1\
+    \ ready --json` or MCP `get_ready_work`).\n   Inspect the ticket, neighbors, and\
+    \ anchor drift (`get_item(..., include_drift=true)`) before coding.\n   If `review_notes`\
+    \ flags an unadopted/stale `assumption` or a blocking `question` is `open`, do\
+    \ not guess.\n2. **In-Flight (Boundary & Decision Discipline):**\n   - **Directors**\
+    \ (Astra / Opus) are authorized to perform boundary re-scoping and scope expansion\n\
+    \     grounded in project understanding and alignment with the project's spirit,\
+    \ **provided they immediately\n     declare it in Moldloft as a `decision` note\
+    \ (`state: proposed`)** linked to the ticket (stating trigger,\n     boundary\
+    \ change, and rationale) for Owner review at merge. Owner-only L4 boundaries (`config/`,\n\
+    \     security/privacy boundaries, irreversible live ops) still require explicit\
+    \ Owner sign-off first.\n   - **Directed writers** (Sol) must not widen scope\
+    \ or guess past ambiguity; stop and hand back to the\n     Director or submit\
+    \ a `question` / proposal.\n   - **No retrospective batch logging:** Do not accumulate\
+    \ unapproved rulings and dump them into a log\n     days later (P0 production\
+    \ emergency exception: file within 24h).\n3. **Pre-Push & Review Gate:** Pin every\
+    \ landed `decision` to merged code with Git `file` anchors\n   (`path`, `lines`,\
+    \ `symbol`, `claim`). Run `ops/check-moldloft.ps1` (enforced by default via\n\
+    \   `.githooks/pre-push`; enable with `git config core.hooksPath .githooks`).\
+    \ Any `drifted` or `missing`\n   anchor in the active scope, or an unexported\
+    \ archive diff, blocks push and merge. Cite `#<ticket_id>`\n   (and linked `n-...`\
+    \ IDs) in commits and hand-back receipts.\n4. **Closure (DoD):** Mark a ticket\
+    \ `done` only after acceptance tests pass, landed decision anchors are\n   `fresh`,\
+    \ linked assumptions are reviewed, and `workspace/moldloft/archive/` is exported\
+    \ and committed.\n\n### Automatic Rejection Grounds\n\nReviewers and the Owner/PM\
+    \ reject a diff or hand-back immediately if:\n- A non-exempt core-code change\
+    \ lacks a `ready` Moldloft ticket;\n- Scope expanded or behavior deviated without\
+    \ a Director `proposed` `decision` note (or Owner sign-off for L4);\n- A landed\
+    \ architectural/boundary decision has no Git `file` anchor, or active/touched\
+    \ anchors are `drifted`/`missing`;\n- Live Moldloft DB changed without refreshing\
+    \ `workspace/moldloft/archive/`;\n- A directed writer guessed past an ambiguity\
+    \ or stale `assumption` instead of stopping.\n"
+  created_at: '2026-11-30T17:02:49Z'
+  verified_at: '2026-11-30T17:02:49Z'
+- id: 118
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-governance
+  repo: aglibot
+  kind: file
+  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
+  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
+  path: docs/MOLDLOFT_WORKFLOW.md
+  start_line: 57
+  end_line: 75
+  symbol: Gate 2 — In-Flight
+  claim: 通用治理手册明确授权 Director 基于项目理解与精神领会挂 proposed 决策实施边界重定位与范围扩大，同时保持受指导写手 Stop-and-Propose
+    与 L4 主人审批底线。
+  content_hash: a35fdfc5fbdba3f3ff458c82370dc18a69be9c314b860a5b1292adaa7dcfb287
+  excerpt: "### 3.2 Gate 2 — In-Flight (Boundary Re-scoping & Decision Discipline)\n\
+    Reality often reveals edge cases mid-implementation. Handle them by role:\n\n\
+    - **Director (Allowed Autonomous Re-scoping with Explicit Declaration)**:\n  -\
+    \ A Director **is authorized** to re-locate technical boundaries or expand task\
+    \ scope when grounded in a clear understanding of the codebase and the project's\
+    \ spirit/design intent.\n  - **Mandatory condition**: the Director must declare\
+    \ the call **immediately** by creating (or updating) a `decision` note in `state:\
+    \ proposed` linked to the ticket (`relates`). The note must state:\n    1. **Problem\
+    \ / Trigger** (what was discovered in code or testing);\n    2. **Boundary / Scope\
+    \ Change** (what changed relative to the original ticket);\n    3. **Alignment\
+    \ Rationale** (why this aligns with project spirit/invariants);\n    4. **Anchor\
+    \ plan** (pinned to merged code once committed).\n  - The Director may proceed\
+    \ with implementation and review without stalling, while the Owner/PM reviews\
+    \ and transitions the note to `accepted` (or overturns/revises it) cleanly at\
+    \ merge/review time.\n  - **Hard floor**: Owner-only boundaries (e.g., L4 configuration,\
+    \ security/privacy downgrades, irreversible production/data changes) always require\
+    \ explicit Owner sign-off before shipping.\n- **Implementer (Strict Stop-and-Propose)**:\n\
+    \  - Must not silently add unrequested guards, rewrite contracts, or broaden file\
+    \ touch lists.\n  - On discovering an unstated race, contract gap, or scope conflict,\
+    \ stop and either hand back to the Director or submit a `question` / `propose_changes`\
+    \ batch.\n- **No Retrospective Batch Confessions**:\n  - Do not accumulate undocumented\
+    \ technical or PM rulings for days and dump them into a single retrospective log\
+    \ after deployment.\n  - **P0 Emergency Exception**: during an active production\
+    \ outage, stop the bleeding first; within **24 hours**, file the `decision` note,\
+    \ pin its Git anchors, and attach an `evidence` note summarizing the incident.\n\
+    \n"
+  created_at: '2026-11-30T17:02:50Z'
+  verified_at: '2026-11-30T17:02:50Z'
+- id: 119
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-governance
+  repo: aglibot
+  kind: file
+  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
+  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
+  path: ops/check-moldloft.ps1
+  start_line: 1
+  end_line: 258
+  symbol: ops/check-moldloft.ps1
+  claim: 只读门禁脚本校验活跃锚点新鲜度（区分显式短 SHA 历史基线）、未采纳假设提醒及 live DB 与 archive 导出版本同步。
+  content_hash: dd7f5ab3f916bb8bdab13ba3e3e294d8dada7875b128f8200066c75bf0b27135
+  excerpt: "\uFEFF# Read-only Moldloft governance gate for pre-push, code review,\
+    \ and weekly hygiene.\n# Usage:\n#   powershell -NoProfile -ExecutionPolicy Bypass\
+    \ -File ops/check-moldloft.ps1\n#   powershell -NoProfile -ExecutionPolicy Bypass\
+    \ -File ops/check-moldloft.ps1 -Scope all\n#   powershell -NoProfile -ExecutionPolicy\
+    \ Bypass -File ops/check-moldloft.ps1 -Target \"#118\" -Strict\n[CmdletBinding()]\n\
+    param(\n    [ValidateSet('active', 'all')]\n    [string]$Scope = 'active',\n \
+    \   [string]$Target = '',\n    [switch]$SkipArchiveSync,\n    [switch]$Strict\n\
+    )\n\n$ErrorActionPreference = 'Stop'\n$root = Split-Path -Parent $PSScriptRoot\n\
+    $venv = Join-Path $root '.tools\\moldloft'\n$pythonExe = Join-Path $venv 'Scripts\\\
+    python.exe'\n$moldloftExe = Join-Path $venv 'Scripts\\moldloft.exe'\n$dbPath =\
+    \ Join-Path $root 'workspace\\moldloft\\data\\moldloft.db'\n$archiveDir = Join-Path\
+    \ $root 'workspace\\moldloft\\archive'\n\nif (-not (Test-Path -LiteralPath $dbPath\
+    \ -PathType Leaf)) {\n    Write-Host \"[MOLDLOFT GATE] WARN: Live DB not found\
+    \ at $dbPath.\"\n    Write-Host \"  Initialize from tracked archive: ops/moldloft.ps1\
+    \ import workspace/moldloft/archive\"\n    exit 0\n}\n\nif (-not (Test-Path -LiteralPath\
+    \ $moldloftExe -PathType Leaf) -or -not (Test-Path -LiteralPath $pythonExe -PathType\
+    \ Leaf)) {\n    Write-Host \"[MOLDLOFT GATE] ERROR: Moldloft CLI not installed\
+    \ at $venv.\"\n    Write-Host \"  Bootstrap once with: ops/moldloft.ps1 ready\
+    \ --json\"\n    exit 2\n}\n\n$pyCode = @'\nimport hashlib\nimport json\nimport\
+    \ os\nimport pathlib\nimport sqlite3\nimport subprocess\nimport sys\nimport urllib.parse\n\
+    import yaml\n\nroot = pathlib.Path(os.environ[\"ML_CHECK_ROOT\"])\nmoldloft_exe\
+    \ = os.environ[\"ML_CHECK_EXE\"]\ndb_path = pathlib.Path(os.environ[\"ML_CHECK_DB\"\
+    ])\narchive_dir = pathlib.Path(os.environ[\"ML_CHECK_ARCHIVE\"])\nscope = os.environ[\"\
+    ML_CHECK_SCOPE\"]\ntarget = os.environ.get(\"ML_CHECK_TARGET\", \"\").strip()\n\
+    skip_archive_sync = os.environ.get(\"ML_CHECK_SKIP_ARCHIVE\", \"false\").lower()\
+    \ == \"true\"\nstrict = os.environ.get(\"ML_CHECK_STRICT\", \"false\").lower()\
+    \ == \"true\"\n\nACTIVE_TICKET_STATES = {\"open\", \"in_progress\"}\nACTIVE_NOTE_KINDS\
+    \ = {\"decision\", \"assumption\", \"question\", \"evidence\"}\nACTIVE_NOTE_STATES\
+    \ = {\"proposed\", \"accepted\", \"adopted\", \"open\", \"recorded\"}\n\ndef git_ok(args):\n\
+    \    res = subprocess.run([\"git\", \"-C\", str(root), *args], capture_output=True,\
+    \ text=True)\n    return res.returncode == 0, res.stdout.strip()\n\nok_head, head_sha\
+    \ = git_ok([\"rev-parse\", \"HEAD\"])\n\ndef is_historical_snapshot(pinned_sha,\
+    \ claim):\n    if not pinned_sha or not claim:\n        return False\n    if ok_head\
+    \ and pinned_sha == head_sha:\n        return False\n    # Require explicit citation\
+    \ of the pinned commit's short SHA (>=7 hex chars) in claim\n    # so live anchors\
+    \ cannot accidentally bypass drift checks.\n    short7 = pinned_sha[:7].lower()\n\
+    \    if short7 not in claim.lower():\n        return False\n    is_anc, _ = git_ok([\"\
+    merge-base\", \"--is-ancestor\", pinned_sha, \"HEAD\"])\n    return is_anc\n\n\
+    # 1. Run read-only moldloft verify --json\nverify_cmd = [moldloft_exe, \"--db\"\
+    , str(db_path), \"--repo\", f\"aglibot={root}\", \"verify\", \"--json\"]\nif target:\n\
+    \    verify_cmd.extend([\"--target\", target])\nverify_proc = subprocess.run(verify_cmd,\
+    \ capture_output=True, text=True, encoding=\"utf-8\")\nif verify_proc.returncode\
+    \ not in (0, 2):\n    print(f\"[MOLDLOFT GATE] ERROR: moldloft verify failed (exit\
+    \ {verify_proc.returncode})\")\n    if verify_proc.stderr:\n        print(verify_proc.stderr.strip())\n\
+    \    sys.exit(2)\n\nverify_rows = json.loads(verify_proc.stdout or \"[]\")\n\n\
+    # 2. Read-only SQLite metadata inspection\nuri = \"file:\" + urllib.parse.quote(str(db_path).replace(\"\
+    \\\\\", \"/\")) + \"?mode=ro\"\nconn = sqlite3.connect(uri, uri=True)\nconn.row_factory\
+    \ = sqlite3.Row\n\ngraphs = {r[\"id\"]: dict(r) for r in conn.execute(\"SELECT\
+    \ id, name, revision FROM graphs\")}\ntickets = {r[\"id\"]: dict(r) for r in conn.execute(\"\
+    SELECT id, graph_id, status, title FROM tickets\")}\nnotes = {\n    r[\"id\"]:\
+    \ dict(r)\n    for r in conn.execute(\n        \"SELECT id, graph_id, kind, state,\
+    \ title, body, in_graph, adopted_body"
+  created_at: '2026-11-30T17:02:50Z'
+  verified_at: '2026-11-30T17:02:50Z'
+- id: 120
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-moldloft-governance
+  repo: aglibot
+  kind: file
+  ref: a759c78c7dd16274d169eb3b216de192f3481f0c
+  pinned_sha: a759c78c7dd16274d169eb3b216de192f3481f0c
+  path: .githooks/pre-push
+  start_line: 1
+  end_line: 28
+  symbol: pre-push
+  claim: 默认 Git pre-push 钩子自动调用 ops/check-moldloft.ps1 -Scope active，在代码推送前拦截失鲜活跃锚点与未同步归档。
+  content_hash: 3adade619f1577355f3e9b30aeabc3b71ee6a3c7578cadae5cc4f53b3b7a143b
+  excerpt: "#!/bin/sh\n# Moldloft default pre-push governance gate.\n# Enable per\
+    \ clone with: git config core.hooksPath .githooks\n# Emergency P0 bypass (must\
+    \ backfill Moldloft within 24h per docs/MOLDLOFT_WORKFLOW.md):\n#   MOLDLOFT_SKIP_PRE_PUSH=1\
+    \ git push\n\nif [ \"${MOLDLOFT_SKIP_PRE_PUSH:-0}\" = \"1\" ]; then\n    echo\
+    \ \"[MOLDLOFT GATE] WARNING: bypassed via MOLDLOFT_SKIP_PRE_PUSH=1 (P0 emergency\
+    \ only; backfill within 24h).\" >&2\n    exit 0\nfi\n\nREPO_ROOT=\"$(git rev-parse\
+    \ --show-toplevel 2>/dev/null || pwd)\"\nCHECK_SCRIPT=\"$REPO_ROOT/ops/check-moldloft.ps1\"\
+    \n\nif [ ! -f \"$CHECK_SCRIPT\" ]; then\n    exit 0\nfi\n\nif command -v pwsh\
+    \ >/dev/null 2>&1; then\n    pwsh -NoProfile -ExecutionPolicy Bypass -File \"\
+    $CHECK_SCRIPT\" -Scope active\nelif command -v powershell.exe >/dev/null 2>&1;\
+    \ then\n    powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$CHECK_SCRIPT\"\
+    \ -Scope active\nelif command -v powershell >/dev/null 2>&1; then\n    powershell\
+    \ -NoProfile -ExecutionPolicy Bypass -File \"$CHECK_SCRIPT\" -Scope active\nelse\n\
+    \    echo \"[MOLDLOFT GATE] ERROR: PowerShell not found to run ops/check-moldloft.ps1.\"\
+    \ >&2\n    exit 2\nfi\n"
+  created_at: '2026-11-30T17:02:51Z'
+  verified_at: '2026-11-30T17:02:51Z'
