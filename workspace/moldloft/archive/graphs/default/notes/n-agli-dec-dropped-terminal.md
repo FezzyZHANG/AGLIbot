@@ -1,7 +1,7 @@
 ---
 id: n-agli-dec-dropped-terminal
 graph_id: default
-version: 2
+version: 5
 title: Dropped is a terminal task state; late job events cannot revive or deliver
   it
 kind: decision
@@ -11,7 +11,7 @@ summary: 'Dropped 是任务终态：迟到的 JobDone、/stop 或 /freeze 收尾
   is terminal: late JobDone, /stop or /freeze cleanup and watchdog events can neither
   change it nor deliver its results.'
 created_at: '2026-11-30T16:19:47Z'
-updated_at: '2026-11-30T16:20:13Z'
+updated_at: '2026-11-30T16:27:02Z'
 adopted_body_hash: null
 links:
 - relation: relates

@@ -2724,3 +2724,97 @@
     '
   created_at: '2026-11-30T16:20:25Z'
   verified_at: '2026-11-30T16:20:25Z'
+- id: 112
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-dropped-terminal
+  repo: aglibot
+  kind: file
+  ref: 6634ee6145701e4e5d6530d248466cc6b9c1dd05
+  pinned_sha: 6634ee6145701e4e5d6530d248466cc6b9c1dd05
+  path: src/bot/commands.rs
+  start_line: 128
+  end_line: 168
+  symbol: ''
+  claim: /drop stops a running job, clears its pending deliveries and sets Dropped
+    via Board::set_status; done or dropped tasks are skipped.
+  content_hash: 67fb370a34e893415d0e160d7fbf11d8e5b71690fd783d878c3cd5e094308c27
+  excerpt: "            \"/drop\" if !arg.is_empty() => {\n                anyhow::ensure!(ctx.owner_private(),\
+    \ \"仅主人私聊可以丢弃任务\");\n                let ids: Vec<String> = if arg == \"waiting\"\
+    \ {\n                    self.board.tasks().await?.into_iter()\n             \
+    \           .filter(|task| task.status == TaskStatus::Waiting)\n             \
+    \           .map(|task| task.id)\n                        .collect()\n       \
+    \         } else {\n                    arg.split_whitespace().map(str::to_owned).collect()\n\
+    \                };\n                let mut matched = false;\n              \
+    \  let mut dropped = Vec::new();\n                let mut skipped = Vec::new();\n\
+    \                for id in ids {\n                    let Some(task) = self.board.get(&id).await?\
+    \ else {\n                        skipped.push(format!(\"{id}（没有这个任务）\"));\n \
+    \                       continue;\n                    };\n                  \
+    \  matched = true;\n                    if !task.status.is_open() {\n        \
+    \                skipped.push(format!(\"{id}（已结束）\"));\n                     \
+    \   continue;\n                    }\n                    self.control.jobs().stop_one(&id).await;\n\
+    \                    self.deliveries.retain(|outcome| outcome.task_id != id);\n\
+    \                    self.board.set_status(&id, TaskStatus::Dropped, \"主人用 /drop\
+    \ 丢弃\").await?;\n                    dropped.push(id);\n                }\n  \
+    \              if !matched {\n                    \"没有可丢弃的任务。\".into()\n     \
+    \           } else {\n                    let mut reply = Vec::new();\n      \
+    \              if !dropped.is_empty() {\n                        reply.push(format!(\"\
+    丢弃了：{}\", dropped.join(\"、\")));\n                    }\n                    if\
+    \ !skipped.is_empty() {\n                        reply.push(format!(\"跳过：{}\"\
+    , skipped.join(\"、\")));\n                    }\n                    reply.join(\"\
+    \\n\")\n                }\n            }\n"
+  created_at: '2026-11-30T16:27:00Z'
+  verified_at: '2026-11-30T16:27:00Z'
+- id: 113
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-dropped-terminal
+  repo: aglibot
+  kind: file
+  ref: 6634ee6145701e4e5d6530d248466cc6b9c1dd05
+  pinned_sha: 6634ee6145701e4e5d6530d248466cc6b9c1dd05
+  path: src/bot/jobs.rs
+  start_line: 67
+  end_line: 74
+  symbol: ''
+  claim: on_job_done unregisters the job, then ignores the outcome of a Dropped task.
+  content_hash: 716874af0f845ded6cbfe1bec5c9ea558523fa8bcc5b31a4bb0393d89643eae5
+  excerpt: "    pub(super) async fn on_job_done(&mut self, o: work::Outcome) -> Result<()>\
+    \ {\n        let Some(started) = self.control.jobs().complete(&o.task_id) else\
+    \ { return Ok(()) };\n        if self.board.get(&o.task_id).await?.is_some_and(|task|\
+    \ task.status == TaskStatus::Dropped) {\n            info!(\"ignored outcome for\
+    \ dropped task {}\", o.task_id);\n            return Ok(());\n        }\n    \
+    \    self.finish_job(o, started.elapsed().as_secs() / 60).await\n    }\n"
+  created_at: '2026-11-30T16:27:01Z'
+  verified_at: '2026-11-30T16:27:01Z'
+- id: 114
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-dropped-terminal
+  repo: aglibot
+  kind: file
+  ref: 6634ee6145701e4e5d6530d248466cc6b9c1dd05
+  pinned_sha: 6634ee6145701e4e5d6530d248466cc6b9c1dd05
+  path: src/bot/jobs.rs
+  start_line: 128
+  end_line: 153
+  symbol: ''
+  claim: on_control_event skips Dropped tasks; on_job_watchdog returns early for them.
+  content_hash: 1f5b3bff3ccc05b8e521f3b4a2caa9fa09ac2b93d908e537b5c006dbf7de09a2
+  excerpt: "    pub(super) async fn on_control_event(&mut self, event: ControlEvent)\
+    \ -> Result<()> {\n        let (stopped, reason) = match event {\n           \
+    \ ControlEvent::Frozen { stopped } => (stopped, \"冻结\"),\n            ControlEvent::Stopped\
+    \ { stopped } => (stopped, \"主人让我停下\"),\n        };\n        self.deliveries.retain(|outcome|\
+    \ !stopped.contains(&outcome.task_id));\n        let mut result = Ok(());\n  \
+    \      for id in stopped {\n            let saved = match self.board.get(&id).await\
+    \ {\n                Ok(task) if task.as_ref().is_some_and(|task| task.status\
+    \ == TaskStatus::Dropped) => continue,\n                Ok(_) => self.board.set_status(&id,\
+    \ TaskStatus::Waiting, reason).await,\n                Err(e) => Err(e),\n   \
+    \         };\n            if let Err(e) = saved {\n                warn!(task_id\
+    \ = id, \"saving stopped task: {e:#}\");\n                result = Err(e.context(Fault::StateSave));\n\
+    \            }\n        }\n        result\n    }\n\n    pub(super) async fn on_job_watchdog(&mut\
+    \ self, id: String, reason: String) -> Result<()> {\n        let task = self.board.get(&id).await?.ok_or_else(||\
+    \ anyhow::anyhow!(\"没有任务 {id}\"))?;\n        if task.status == TaskStatus::Dropped\
+    \ {\n            return Ok(());\n        }\n"
+  created_at: '2026-11-30T16:27:02Z'
+  verified_at: '2026-11-30T16:27:02Z'
