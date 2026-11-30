@@ -10,13 +10,19 @@ do **not** override or substitute for Moldloft records.
   only through the CLI, workbench, or MCP proposals; never write SQLite directly. Never hand-edit
   `workspace/moldloft/archive/`; refresh it with `ops/moldloft.ps1 export workspace/moldloft/archive`
   after changing tickets or notes.
-- **Full universal standard, templates, and exemptions:** Read [docs/MOLDLOFT_WORKFLOW.md](docs/MOLDLOFT_WORKFLOW.md).
+- **Role-scoped workflow manuals (load ONLY your role to minimize context & prevent role bleed):**
+  Index: [docs/MOLDLOFT_WORKFLOW.md](docs/MOLDLOFT_WORKFLOW.md) ·
+  Owner/PM: [docs/moldloft/owner-pm.md](docs/moldloft/owner-pm.md) ·
+  Director: [docs/moldloft/director.md](docs/moldloft/director.md) ·
+  Implementer: [docs/moldloft/implementer.md](docs/moldloft/implementer.md) ·
+  Proposer: [docs/moldloft/proposer.md](docs/moldloft/proposer.md) ·
+  Anchors & Exemptions (on-demand): [docs/moldloft/anchors-and-gates.md](docs/moldloft/anchors-and-gates.md).
 - **Moldloft source contract:** Before changing `Moldloft/`, read [Moldloft/AGENTS.md](Moldloft/AGENTS.md).
 
 ### Mandatory Lifecycle Gates (Default `pre-push` Enforced)
 
 Every non-exempt change (new feature, behavior change, contract/state/safety fix, refactor, or boundary
-change; see exemptions in [docs/MOLDLOFT_WORKFLOW.md](docs/MOLDLOFT_WORKFLOW.md#43-explicit-exemptions-preventing-bureaucracy))
+change; see exemptions in [docs/moldloft/anchors-and-gates.md](docs/moldloft/anchors-and-gates.md#1-explicit-exemptions))
 must pass four gates:
 
 1. **Pre-Flight (DoR):** Start only `ready` tickets (`ops/moldloft.ps1 ready --json` or MCP `get_ready_work`).
@@ -57,16 +63,19 @@ L4 (`config/`, boundaries) is owner-only regardless of model. The in-process evo
 through Git and `ops/deploy.ps1`, and bringing a gate back is itself an L4 change the owner starts.
 
 - **Direct writers (Directors):** Astra (`gpt-6.2-astra`, via Codex) and Opus (via the owner's Claude Code).
-  Directors write task plans into Moldloft tickets, may hang `proposed` `decision` notes for project-aligned
-  boundary re-scoping and scope expansion, and review directed writers' diffs and anchors before Owner review.
+  Follow [docs/moldloft/director.md](docs/moldloft/director.md): write task plans into Moldloft tickets,
+  may hang `proposed` `decision` notes for project-aligned boundary re-scoping and scope expansion, and
+  review directed writers' diffs and anchors before Owner review.
 - **Directed writer (Implementer):** Sol (`gpt-6.2-sol`, via Codex), only for well-defined tasks.
-  `deepseek-v4.1-flash-1017` held this role until 2026-11-25 and is parked until the owner
-  restores it. A task is well-defined when a Director (Astra or Opus) writes the plan in the Moldloft
-  ticket, names the files and interfaces to touch and the tests that decide acceptance, and reviews the
-  resulting diff and hand-back receipt before it reaches the owner. The directed model does not widen
-  scope; on ambiguity it stops and hands back to the Director instead of guessing.
-- **Everyone else (Proposers):** Other models, and AGLI's own chat/judge models, may read and submit
-  Moldloft proposals (`propose_changes`), never write core code.
+  Follow [docs/moldloft/implementer.md](docs/moldloft/implementer.md). `deepseek-v4.1-flash-1017` held
+  this role until 2026-11-25 and is parked until the owner restores it. A task is well-defined when a
+  Director (Astra or Opus) writes the plan in the Moldloft ticket, names the files and interfaces to touch
+  and the tests that decide acceptance, and reviews the resulting diff and hand-back receipt before it
+  reaches the owner. The directed model does not widen scope; on ambiguity it stops and hands back to the
+  Director instead of guessing.
+- **Everyone else (Proposers):** Other models, and AGLI's own chat/judge models.
+  Follow [docs/moldloft/proposer.md](docs/moldloft/proposer.md): read and submit Moldloft proposals
+  (`propose_changes`), never write core code.
 
 Claude Code is the owner's tool; AGLI never invokes the `claude` CLI. Core-code work that AGLI
 initiates enters as a Moldloft ticket or proposal, and the owner decides who implements it.
