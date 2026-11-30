@@ -1,0 +1,28 @@
+#!/bin/sh
+# Moldloft default pre-push governance gate.
+# Enable per clone with: git config core.hooksPath .githooks
+# Emergency P0 bypass (must backfill Moldloft within 24h per docs/MOLDLOFT_WORKFLOW.md):
+#   MOLDLOFT_SKIP_PRE_PUSH=1 git push
+
+if [ "${MOLDLOFT_SKIP_PRE_PUSH:-0}" = "1" ]; then
+    echo "[MOLDLOFT GATE] WARNING: bypassed via MOLDLOFT_SKIP_PRE_PUSH=1 (P0 emergency only; backfill within 24h)." >&2
+    exit 0
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+CHECK_SCRIPT="$REPO_ROOT/ops/check-moldloft.ps1"
+
+if [ ! -f "$CHECK_SCRIPT" ]; then
+    exit 0
+fi
+
+if command -v pwsh >/dev/null 2>&1; then
+    pwsh -NoProfile -ExecutionPolicy Bypass -File "$CHECK_SCRIPT" -Scope active
+elif command -v powershell.exe >/dev/null 2>&1; then
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$CHECK_SCRIPT" -Scope active
+elif command -v powershell >/dev/null 2>&1; then
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$CHECK_SCRIPT" -Scope active
+else
+    echo "[MOLDLOFT GATE] ERROR: PowerShell not found to run ops/check-moldloft.ps1." >&2
+    exit 2
+fi

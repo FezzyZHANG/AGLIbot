@@ -1,4 +1,5 @@
-# Keep Markdown and the Moldloft archive LF on every platform.
+# Keep Markdown, Git hooks, and the Moldloft archive LF on every platform.
 *.md text eol=lf
 .gitignore text eol=lf
+.githooks/* text eol=lf
 /workspace/moldloft/archive/** text eol=lf

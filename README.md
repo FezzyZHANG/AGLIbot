@@ -83,3 +83,10 @@ ops/moldloft.ps1
 打开 http://127.0.0.1:8787 。数据库在 `workspace/moldloft/data/moldloft.db`（已 gitignore）；
 `workspace/moldloft/archive/` 是用 `ops/moldloft.ps1 export workspace/moldloft/archive` 导出的快照，随 git 提交。
 agent 只能提交提案，在工作台的“待审提案”里由你审批后才生效。
+
+开发流程门禁与角色规范见根目录 [AGENTS.md](AGENTS.md) 与通用治理手册 [docs/MOLDLOFT_WORKFLOW.md](docs/MOLDLOFT_WORKFLOW.md)。
+默认通过 Git `pre-push` 钩子自动执行只读检查（`ops/check-moldloft.ps1`），新克隆仓库运行一次以下命令启用：
+
+```powershell
+git config core.hooksPath .githooks
+```
