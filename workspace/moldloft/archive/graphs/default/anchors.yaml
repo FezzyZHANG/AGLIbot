@@ -2577,3 +2577,150 @@
     .into(), confidence: 0.0 });\n    }\n"
   created_at: '2026-11-23T19:17:13Z'
   verified_at: '2026-11-23T19:17:13Z'
+- id: 106
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-deploy-manual-after-launch
+  repo: aglibot
+  kind: file
+  ref: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  pinned_sha: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  path: ops/deploy.ps1
+  start_line: 150
+  end_line: 180
+  symbol: ''
+  claim: Auto-restore only inside the try block that ends with Set-Phase 'launching';
+    service start failures only print the -Rollback hint.
+  content_hash: b5a4eaab2d09a938da07c5958f848ac33d2555930ca91737e4de60fe2cf455a1
+  excerpt: "        try {\n            Stop-ReleaseWriters\n            Set-Phase\
+    \ 'backup'\n            $null = Invoke-Maintenance 'backup' @('--backup',(Join-Path\
+    \ $checkpoint 'database'))\n            Write-Durable (Join-Path $checkpoint 'complete')\
+    \ ([byte[]]@())\n            Set-Phase 'migrating'\n            if ($legacy) {\
+    \ $null = Invoke-Maintenance 'offline-preflight' @('--legacy-check') }\n     \
+    \       else {\n                if ((Invoke-Maintenance 'offline-preflight' @('--preflight')\
+    \ @(0,3)) -eq 3) {\n                    $null = Invoke-Maintenance 'apply' @('--apply')\n\
+    \                }\n                $null = Invoke-Maintenance 'verify' @('--preflight')\n\
+    \            }\n            Set-Phase 'switching'\n            Assert-Hash $candidate\
+    \ $txn.candidate_sha256\n            Set-ReleasePointer $candidate\n         \
+    \   Set-Phase 'launching'\n        } catch {\n            $failure = $_\n    \
+    \        try { Restore-Checkpoint } catch { throw \"deployment failed: $failure\
+    \ | recovery failed: $_; use -Rollback $checkpoint\" }\n            throw $failure\n\
+    \        }\n        try {\n            Start-PageReady\n            Start-BotReady\n\
+    \            Assert-Hash $pointer $txn.candidate_sha256\n            Confirm-Services\n\
+    \            [IO.File]::Delete($marker)\n        } catch {\n            throw\
+    \ \"$_; inspect services or use -Rollback $checkpoint. $rollbackWarning\"\n  \
+    \      }\n"
+  created_at: '2026-11-30T16:20:22Z'
+  verified_at: '2026-11-30T16:20:22Z'
+- id: 107
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-telegram-trusted-file-endpoint
+  repo: aglibot
+  kind: file
+  ref: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  pinned_sha: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  path: src/channels/telegram.rs
+  start_line: 120
+  end_line: 133
+  symbol: ''
+  claim: fetch_file downloads from the base-derived file URL via file_http, with timeout,
+    status check and read_capped, and no DNS pre-check.
+  content_hash: ce3bde9f2240f50ca0d5138f2177720f59df70da823109cd782333d6eb5e0ee8
+  excerpt: "    /// Resolve a file id through the Bot API, then download it from the\
+    \ Telegram file endpoint.\n    pub async fn fetch_file(&self, file_id: &str, max:\
+    \ usize) -> Result<Vec<u8>> {\n        let v: Value = self.http.get(format!(\"\
+    {}/getFile\", self.base)).query(&[(\"file_id\", file_id)])\n            .send().await.map_err(reqwest::Error::without_url)?\n\
+    \            .json().await.map_err(reqwest::Error::without_url)?;\n        let\
+    \ Some(path) = v.pointer(\"/result/file_path\").and_then(Value::as_str) else {\
+    \ bail!(\"getFile returned no path\") };\n        let url = format!(\"{}/{path}\"\
+    , self.base.replacen(\"/bot\", \"/file/bot\", 1));\n        tokio::time::timeout(super::urls::DOWNLOAD_TIMEOUT,\
+    \ async {\n            let response = self.file_http.get(url).send().await.map_err(reqwest::Error::without_url)?;\n\
+    \            ensure!(response.status().is_success(), \"平台附件下载失败\");\n        \
+    \    super::read_capped(response, max).await\n        }).await.context(\"平台附件下载超时\"\
+    )?\n    }\n\n"
+  created_at: '2026-11-30T16:20:23Z'
+  verified_at: '2026-11-30T16:20:23Z'
+- id: 108
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-telegram-trusted-file-endpoint
+  repo: aglibot
+  kind: file
+  ref: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  pinned_sha: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  path: src/channels/telegram.rs
+  start_line: 162
+  end_line: 168
+  symbol: ''
+  claim: file_http_client disables redirects.
+  content_hash: ff619141b7e2f151d432f727a0b4ca13706326ab80b55ed7ab47b8d060fc216d
+  excerpt: "fn file_http_client(builder: reqwest::ClientBuilder) -> Result<reqwest::Client>\
+    \ {\n    builder\n        .redirect(reqwest::redirect::Policy::none())\n     \
+    \   .build()\n        .map_err(reqwest::Error::without_url)\n        .context(\"\
+    building Telegram file HTTP client\")\n}\n"
+  created_at: '2026-11-30T16:20:23Z'
+  verified_at: '2026-11-30T16:20:23Z'
+- id: 109
+  graph_id: default
+  target_type: note
+  target_id: n-agli-dec-freeze-fail-closed
+  repo: aglibot
+  kind: file
+  ref: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  pinned_sha: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  path: src/control.rs
+  start_line: 213
+  end_line: 266
+  symbol: ''
+  claim: frozen_at_start fails closed; freeze() re-asserts the flag under the admission
+    lock and persists last; unfreeze persists first.
+  content_hash: 08ddec2fc57e8257678a2376bfca87fb17a90e8ad78e904c0c81ed2ca463a372
+  excerpt: "fn frozen_at_start(read: Result<Option<Value>>) -> StartFrozen {\n   \
+    \ match read {\n        Ok(None) => StartFrozen::Ready(false),\n        Ok(Some(Value::Bool(frozen)))\
+    \ => StartFrozen::Ready(frozen),\n        Ok(Some(_)) => StartFrozen::FailClosed(anyhow::anyhow!(\"\
+    saved frozen flag is not a boolean\")),\n        Err(e) => StartFrozen::FailClosed(e.context(\"\
+    reading saved frozen flag\")),\n    }\n}\n\nimpl ControlPlane {\n    pub async\
+    \ fn load(store: &Store) -> Arc<Self> {\n        let frozen = match frozen_at_start(store.kv_get(FROZEN_KEY).await)\
+    \ {\n            StartFrozen::Ready(frozen) => frozen,\n            StartFrozen::FailClosed(reason)\
+    \ => {\n                report(Fault::StartupRuntime);\n                tracing::warn!(\"\
+    starting frozen: {reason:#}\");\n                true\n            }\n       \
+    \ };\n        Self::new(frozen)\n    }\n\n    pub fn new(frozen: bool) -> Arc<Self>\
+    \ {\n        Arc::new(Self {\n            frozen: AtomicBool::new(frozen), jobs:\
+    \ Arc::default(),\n            shutdown: CancelSource::new().0, admission: tokio::sync::Mutex::new(()),\n\
+    \        })\n    }\n\n    pub fn is_frozen(&self) -> bool { self.frozen.load(Ordering::Acquire)\
+    \ }\n\n    pub async fn freeze(&self, store: &Store) -> FreezeReport {\n     \
+    \   let was_frozen = self.frozen.swap(true, Ordering::AcqRel);\n        let mut\
+    \ stopped = self.jobs.stop_all().await;\n\n        let _guard = self.admission.lock().await;\n\
+    \        // An unfreeze that already held this lock may have cleared the flag.\n\
+    \        self.frozen.store(true, Ordering::Release);\n        stopped.extend(self.jobs.stop_all().await);\n\
+    \        let persist_error = store.kv_set(FROZEN_KEY, true.into()).await.err();\n\
+    \n        FreezeReport { was_frozen, stopped, persist_error }\n    }\n\n    pub\
+    \ async fn unfreeze(&self, store: &Store) -> Result<bool> {\n        self.unfreeze_with_persistence(store.kv_set(FROZEN_KEY,\
+    \ false.into())).await\n    }\n\n    async fn unfreeze_with_persistence(&self,\
+    \ persist: impl Future<Output = Result<()>>) -> Result<bool> {\n        let _guard\
+    \ = self.admission.lock().await;\n        let was_frozen = self.is_frozen();\n\
+    \        if was_frozen {\n            persist.await?;\n            self.frozen.store(false,\
+    \ Ordering::Release);\n"
+  created_at: '2026-11-30T16:20:24Z'
+  verified_at: '2026-11-30T16:20:24Z'
+- id: 110
+  graph_id: default
+  target_type: note
+  target_id: n-agli-q-chat-vision
+  repo: aglibot
+  kind: file
+  ref: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  pinned_sha: d369bbc665d1be6416ab4d85844e6d553b086d8e
+  path: config/scenarios.yaml
+  start_line: 10
+  end_line: 10
+  symbol: ''
+  claim: 'Repo config sets chat vision: true; the live runtime copy does not.'
+  content_hash: 57c4a84d3c4fda364d69dc0479ac1aa599944ba28bfd0beac743474c4d5a6a7a
+  excerpt: 'chat:          { model: gemini-4-neon, q_min: 6, priority: fast, effort:
+    low, vision: true }
+
+    '
+  created_at: '2026-11-30T16:20:25Z'
+  verified_at: '2026-11-30T16:20:25Z'

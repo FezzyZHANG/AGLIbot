@@ -1,7 +1,7 @@
 ---
 id: n-agli-q-chat-vision
 graph_id: default
-version: 2
+version: 3
 title: 'Should chat receive images directly (scenarios chat vision: true)?'
 kind: question
 state: open
@@ -9,7 +9,7 @@ in_graph: true
 summary: 'chat 场景要不要开 vision: true，让聊天模型直接看图？主人 2026-12-01 尚未决定。Should the chat scenario
   get vision: true so the chat model sees images directly? Owner undecided as of 2026-12-01.'
 created_at: '2026-11-30T16:07:24Z'
-updated_at: '2026-11-30T16:08:09Z'
+updated_at: '2026-11-30T16:20:25Z'
 adopted_body_hash: null
 links: []
 ---
