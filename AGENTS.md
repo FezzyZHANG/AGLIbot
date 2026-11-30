@@ -5,11 +5,11 @@ repo `aglibot`) is the **single source of truth** for product requirements, exec
 assumptions, technical decisions, and Git code evidence. Chat logs, verbal agreements, and code comments
 do **not** override or substitute for Moldloft records.
 
-- **Usage & export:** Run `ops/moldloft.ps1` with no arguments for the workbench (http://127.0.0.1:8787,
+- **Usage & auto-mirror:** Run `ops/moldloft.ps1` with no arguments for the workbench (http://127.0.0.1:8787,
   bound to LAN), or pass CLI args (`ready --json`, `ls --notes`, `verify --json`, `mcp`). Make live edits
   only through the CLI, workbench, or MCP proposals; never write SQLite directly. Never hand-edit
-  `workspace/moldloft/archive/`; refresh it with `ops/moldloft.ps1 export workspace/moldloft/archive`
-  after changing tickets or notes.
+  `workspace/moldloft/archive/`; `ops/moldloft.ps1` auto-mirrors it via `--mirror` on committed writes
+  (manual fallback: `ops/moldloft.ps1 export workspace/moldloft/archive`).
 - **Role-scoped workflow manuals (load ONLY your role to minimize context & prevent role bleed):**
   Index: [docs/MOLDLOFT_WORKFLOW.md](docs/MOLDLOFT_WORKFLOW.md) ·
   Owner/PM: [docs/moldloft/owner-pm.md](docs/moldloft/owner-pm.md) ·

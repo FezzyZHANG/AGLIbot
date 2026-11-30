@@ -42,5 +42,5 @@ Pin Git `file` anchors (`path`, `start_line`–`end_line`, `symbol`, `claim`) fo
   - Warns on `moved`/`dirty` anchors and unadopted/stale `assumption` links (`-Strict` turns warnings into blockers).
 - **Weekly full-graph audit**: `ops/check-moldloft.ps1 -Scope all`
 - **Single-item check**: `ops/check-moldloft.ps1 -Target "#118" -Strict`
-- **Refresh archive**: `ops/moldloft.ps1 export workspace/moldloft/archive`
+- **Archive sync**: `ops/moldloft.ps1` auto-mirrors `workspace/moldloft/archive/` via `--mirror` after committed writes (manual fallback: `ops/moldloft.ps1 export workspace/moldloft/archive`; if external `git pull` causes `diverged`, import or force-sync explicitly).
 - **P0 emergency escape hatch**: `MOLDLOFT_SKIP_PRE_PUSH=1 git push` (strictly P0 outages only; must backfill Moldloft + anchors within 24h).

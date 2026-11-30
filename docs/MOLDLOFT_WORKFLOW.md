@@ -23,8 +23,8 @@ Moldloft v2 is the **single source of truth** for product requirements, executio
 
 ## 3. Project Profile: AGLIbot
 
-- **CLI wrapper**: `ops/moldloft.ps1` (live DB: `workspace/moldloft/data/moldloft.db`, repo: `aglibot`).
-- **Archive snapshot**: `workspace/moldloft/archive/` — refresh with `ops/moldloft.ps1 export workspace/moldloft/archive`.
+- **CLI wrapper**: `ops/moldloft.ps1` (live DB: `workspace/moldloft/data/moldloft.db`, repo: `aglibot`, auto-mirror: `--mirror workspace/moldloft/archive`).
+- **Archive snapshot**: `workspace/moldloft/archive/` — kept synchronized automatically on committed writes via `--mirror` (manual fallback: `ops/moldloft.ps1 export workspace/moldloft/archive`).
 - **Read-only gate**: `ops/check-moldloft.ps1` (`-Scope active|all`, `-Target <id>`, `-Strict`).
 - **Default Git hook**: `.githooks/pre-push` — enable with `git config core.hooksPath .githooks`.
 - **Role bindings** (see root [AGENTS.md](../AGENTS.md)):
