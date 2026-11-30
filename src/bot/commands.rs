@@ -103,7 +103,7 @@ impl Bot {
 
     pub(super) async fn run_command(&mut self, cmd: &str, arg: &str, ctx: &ChatCtx) -> Result<String> {
         Ok(match cmd {
-            "/help" => "/status 状态  /board 看板  /task 描述 新研究任务  /code 描述 新编码任务  /run 任务编号 立即开始\n\
+            "/help" => "/status 状态  /board 看板  /task 描述 新研究任务  /code 描述 新编码任务  /run 任务编号 立即开始  /drop 任务编号|waiting 丢弃任务\n\
                         /search 关键词 快速搜索  /stop 停下当前任务  /freeze 冻结主动行为与工具  /unfreeze 解冻\n\
                         /digest 现在发待决事项  /approve 编号  /reject 编号 理由  /reflect 现在整理记忆\n\
                         /evolve /evolve-status 自进化功能说明"
@@ -125,6 +125,47 @@ impl Bot {
                 format!("记下了：{}", self.add_chat_task(ctx, kind, arg, &[]).await?)
             }
             "/run" if !arg.is_empty() => self.start_job_with_owner_slot(arg, ctx.owner_private()).await?,
+            "/drop" if !arg.is_empty() => {
+                anyhow::ensure!(ctx.owner_private(), "仅主人私聊可以丢弃任务");
+                let ids: Vec<String> = if arg == "waiting" {
+                    self.board.tasks().await?.into_iter()
+                        .filter(|task| task.status == TaskStatus::Waiting)
+                        .map(|task| task.id)
+                        .collect()
+                } else {
+                    arg.split_whitespace().map(str::to_owned).collect()
+                };
+                let mut matched = false;
+                let mut dropped = Vec::new();
+                let mut skipped = Vec::new();
+                for id in ids {
+                    let Some(task) = self.board.get(&id).await? else {
+                        skipped.push(format!("{id}（没有这个任务）"));
+                        continue;
+                    };
+                    matched = true;
+                    if !task.status.is_open() {
+                        skipped.push(format!("{id}（已结束）"));
+                        continue;
+                    }
+                    self.control.jobs().stop_one(&id).await;
+                    self.deliveries.retain(|outcome| outcome.task_id != id);
+                    self.board.set_status(&id, TaskStatus::Dropped, "主人用 /drop 丢弃").await?;
+                    dropped.push(id);
+                }
+                if !matched {
+                    "没有可丢弃的任务。".into()
+                } else {
+                    let mut reply = Vec::new();
+                    if !dropped.is_empty() {
+                        reply.push(format!("丢弃了：{}", dropped.join("、")));
+                    }
+                    if !skipped.is_empty() {
+                        reply.push(format!("跳过：{}", skipped.join("、")));
+                    }
+                    reply.join("\n")
+                }
+            }
             "/evolve" | "/evolve-status" => {
                 if ctx.owner_private() {
                     crate::evolution::PLACEHOLDER_REPLY.into()

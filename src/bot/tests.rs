@@ -934,6 +934,179 @@ async fn fake_job(a: &mut Bot) -> crate::work::board::Task {
     task
 }
 
+#[tokio::test]
+async fn drop_requires_owner_private_chat() {
+    let mut test = TestBot::new("drop-permission").await;
+    let bot = &mut test.bot;
+    let task = bot.board.add("restricted", TaskKind::Research, "owner", TaskStatus::Inbox, None).await.unwrap();
+    let mut non_owner = owner_chat();
+    non_owner.partner.as_mut().unwrap().is_owner = false;
+    let mut group = owner_chat();
+    group.is_group = true;
+
+    for ctx in [non_owner, group] {
+        let error = bot.run_command("/drop", &task.id, &ctx).await.unwrap_err();
+        assert_eq!(error.to_string(), "仅主人私聊可以丢弃任务");
+        assert_eq!(bot.board.get(&task.id).await.unwrap().unwrap().status, TaskStatus::Inbox);
+    }
+}
+
+#[tokio::test]
+async fn drop_multiple_ids_reports_missing_and_no_matches() {
+    const MISSING_ID: &str = "missing-task";
+    let mut test = TestBot::new("drop-multiple").await;
+    let bot = &mut test.bot;
+    let first = bot.board.add("first", TaskKind::Research, "owner", TaskStatus::Inbox, None).await.unwrap();
+    let second = bot.board.add("second", TaskKind::Code, "owner", TaskStatus::Waiting, None).await.unwrap();
+    let ctx = owner_chat();
+    let command = format!("/drop {}\t{MISSING_ID}　{}", first.id, second.id);
+    let env = private_message("42", &command);
+
+    assert_eq!(
+        bot.command(&command, &ctx, &env).await,
+        format!("丢弃了：{}、{}\n跳过：{MISSING_ID}（没有这个任务）", first.id, second.id),
+    );
+    for id in [&first.id, &second.id] {
+        assert_eq!(bot.board.get(id).await.unwrap().unwrap().status, TaskStatus::Dropped);
+    }
+    assert_eq!(bot.run_command("/drop", MISSING_ID, &ctx).await.unwrap(), "没有可丢弃的任务。");
+}
+
+#[tokio::test]
+async fn drop_waiting_only_drops_waiting_tasks() {
+    let mut test = TestBot::new("drop-waiting").await;
+    let bot = &mut test.bot;
+    let first = bot.board.add("waiting first", TaskKind::Research, "owner", TaskStatus::Waiting, None).await.unwrap();
+    let second = bot.board.add("waiting second", TaskKind::Code, "owner", TaskStatus::Waiting, None).await.unwrap();
+    let inbox = bot.board.add("inbox", TaskKind::Research, "owner", TaskStatus::Inbox, None).await.unwrap();
+    let done = bot.board.add("done", TaskKind::Research, "owner", TaskStatus::Done, None).await.unwrap();
+    let ctx = owner_chat();
+
+    bot.run_command("/drop", "waiting", &ctx).await.unwrap();
+    for (id, status) in [
+        (&first.id, TaskStatus::Dropped), (&second.id, TaskStatus::Dropped),
+        (&inbox.id, TaskStatus::Inbox), (&done.id, TaskStatus::Done),
+    ] {
+        assert_eq!(bot.board.get(id).await.unwrap().unwrap().status, status);
+    }
+    assert_eq!(bot.run_command("/drop", "waiting", &ctx).await.unwrap(), "没有可丢弃的任务。");
+}
+
+#[tokio::test(start_paused = true)]
+async fn drop_stops_running_job_and_discards_only_its_delivery() {
+    let mut test = TestBot::new("drop-running").await;
+    let bot = &mut test.bot;
+    let task = fake_job(bot).await;
+    let other = fake_job(bot).await;
+    for task in [&task, &other] {
+        bot.deliveries.push(work::Outcome {
+            task_id: task.id.clone(), title: task.title.clone(), ok: true,
+            summary: String::new(), clarification: None, paused: None, verdict: None, verdict_record: None,
+        });
+    }
+
+    assert_eq!(bot.run_command("/drop", &task.id, &owner_chat()).await.unwrap(), format!("丢弃了：{}", task.id));
+    assert!(!bot.control.jobs().contains(&task.id));
+    assert!(bot.control.jobs().contains(&other.id));
+    assert_eq!(bot.board.get(&task.id).await.unwrap().unwrap().status, TaskStatus::Dropped);
+    assert_eq!(bot.deliveries.len(), 1);
+    assert_eq!(bot.deliveries[0].task_id, other.id);
+    bot.control.jobs().stop_one(&other.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn drop_skips_done_and_dropped_tasks() {
+    let mut test = TestBot::new("drop-closed").await;
+    let bot = &mut test.bot;
+    let done = bot.board.add("done", TaskKind::Research, "owner", TaskStatus::Done, None).await.unwrap();
+    let dropped = bot.board.add("dropped", TaskKind::Research, "owner", TaskStatus::Dropped, None).await.unwrap();
+    let ids = format!("{} {}", done.id, dropped.id);
+
+    assert_eq!(
+        bot.run_command("/drop", &ids, &owner_chat()).await.unwrap(),
+        format!("跳过：{}（已结束）、{}（已结束）", done.id, dropped.id),
+    );
+    assert_eq!(bot.board.get(&done.id).await.unwrap().unwrap().status, TaskStatus::Done);
+    assert_eq!(bot.board.get(&dropped.id).await.unwrap().unwrap().status, TaskStatus::Dropped);
+}
+
+#[tokio::test]
+async fn drop_appends_owner_status_to_task_log() {
+    let mut test = TestBot::new("drop-log").await;
+    let bot = &mut test.bot;
+    let task = bot.board.add("logged", TaskKind::Research, "owner", TaskStatus::Waiting, None).await.unwrap();
+    let log_path = bot.board.task_dir(&task.id).join("log.md");
+    let before = std::fs::read_to_string(&log_path).unwrap();
+
+    bot.run_command("/drop", &task.id, &owner_chat()).await.unwrap();
+
+    const STATUS_LINE: &str = "状态 → Dropped：主人用 /drop 丢弃";
+    let after = std::fs::read_to_string(log_path).unwrap();
+    let appended = after.strip_prefix(&before).unwrap();
+    assert_eq!(appended.lines().count(), 1);
+    assert!(appended.trim_end().ends_with(STATUS_LINE));
+    assert_eq!(bot.board.get(&task.id).await.unwrap().unwrap().status_log, STATUS_LINE);
+}
+
+#[tokio::test]
+async fn drop_is_listed_in_help_and_chat_prompt() {
+    let mut test = TestBot::new("drop-guidance").await;
+    let bot = &mut test.bot;
+    let help = bot.run_command("/help", "", &owner_chat()).await.unwrap();
+    assert!(help.contains("/run 任务编号 立即开始  /drop 任务编号|waiting 丢弃任务"));
+    let system = bot.speaker.l1();
+    assert!(system.contains("/drop 任务编号") && system.contains("/drop waiting"));
+}
+
+#[tokio::test]
+async fn drop_ignores_late_job_done() {
+    let mut test = TestBot::new("drop-late-completion").await;
+    let bot = &mut test.bot;
+    bot.state.asleep = true;
+    let task = bot.board.add("completed", TaskKind::Research, "owner", TaskStatus::Active, None).await.unwrap();
+    let (tx, mut rx) = mpsc::channel(1);
+    spawn_test_job(bot, &task, tx, std::future::ready(work::Outcome {
+        task_id: task.id.clone(), title: task.title.clone(), ok: true,
+        summary: String::new(), clarification: None, paused: None, verdict: None, verdict_record: None,
+    }));
+    let Some(Event::JobDone(outcome)) = rx.recv().await else { panic!("missing completion") };
+
+    bot.run_command("/drop", &task.id, &owner_chat()).await.unwrap();
+    assert!(bot.control.jobs().contains(&task.id));
+    bot.on_job_done(outcome).await.unwrap();
+
+    assert!(bot.control.jobs().is_empty());
+    let status = bot.board.get(&task.id).await.unwrap().unwrap().status;
+    assert_eq!((status, bot.deliveries.len()), (TaskStatus::Dropped, 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn drop_ignores_late_stop_event() {
+    let mut test = TestBot::new("drop-late-stop").await;
+    let bot = &mut test.bot;
+    let task = fake_job(bot).await;
+    let stopped = bot.stop_jobs().await;
+    assert_eq!(stopped.as_slice(), std::slice::from_ref(&task.id));
+
+    bot.run_command("/drop", &task.id, &owner_chat()).await.unwrap();
+    bot.on_control_event(ingress::ControlEvent::Stopped { stopped }).await.unwrap();
+
+    assert_eq!(bot.board.get(&task.id).await.unwrap().unwrap().status, TaskStatus::Dropped);
+}
+
+#[tokio::test]
+async fn drop_ignores_late_watchdog_event() {
+    let mut test = TestBot::new("drop-late-watchdog").await;
+    let bot = &mut test.bot;
+    let task = bot.board.add("overdue", TaskKind::Research, "owner", TaskStatus::Active, None).await.unwrap();
+
+    bot.run_command("/drop", &task.id, &owner_chat()).await.unwrap();
+    bot.on_job_watchdog(task.id.clone(), "看门狗暂停".into()).await.unwrap();
+
+    let status = bot.board.get(&task.id).await.unwrap().unwrap().status;
+    assert_eq!((status, bot.store.reviews().await.unwrap().len()), (TaskStatus::Dropped, 0));
+}
+
 fn research_plan_reply() -> String {
     json!({"summary":"计划", "sub_questions":[], "search_queries":[], "clarification_questions":[]}).to_string()
 }

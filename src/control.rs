@@ -141,7 +141,6 @@ impl JobRegistry {
         if ids.is_empty() { "无".into() } else { ids.join("、") }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub async fn stop_one(&self, id: &str) -> Option<String> {
         let job = {
             let mut jobs = self.lock();

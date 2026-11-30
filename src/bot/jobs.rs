@@ -66,6 +66,10 @@ impl Bot {
 
     pub(super) async fn on_job_done(&mut self, o: work::Outcome) -> Result<()> {
         let Some(started) = self.control.jobs().complete(&o.task_id) else { return Ok(()) };
+        if self.board.get(&o.task_id).await?.is_some_and(|task| task.status == TaskStatus::Dropped) {
+            info!("ignored outcome for dropped task {}", o.task_id);
+            return Ok(());
+        }
         self.finish_job(o, started.elapsed().as_secs() / 60).await
     }
 
@@ -129,7 +133,12 @@ impl Bot {
         self.deliveries.retain(|outcome| !stopped.contains(&outcome.task_id));
         let mut result = Ok(());
         for id in stopped {
-            if let Err(e) = self.board.set_status(&id, TaskStatus::Waiting, reason).await {
+            let saved = match self.board.get(&id).await {
+                Ok(task) if task.as_ref().is_some_and(|task| task.status == TaskStatus::Dropped) => continue,
+                Ok(_) => self.board.set_status(&id, TaskStatus::Waiting, reason).await,
+                Err(e) => Err(e),
+            };
+            if let Err(e) = saved {
                 warn!(task_id = id, "saving stopped task: {e:#}");
                 result = Err(e.context(Fault::StateSave));
             }
@@ -139,6 +148,9 @@ impl Bot {
 
     pub(super) async fn on_job_watchdog(&mut self, id: String, reason: String) -> Result<()> {
         let task = self.board.get(&id).await?.ok_or_else(|| anyhow::anyhow!("没有任务 {id}"))?;
+        if task.status == TaskStatus::Dropped {
+            return Ok(());
+        }
         let j = judge::Judgement { verdict: judge::Verdict::Owner, reasons: reason.clone(), fixes: String::new(), urgent: true };
         let detail = format!("{reason}。已保存断点，任务尚未完成；可用 /run {id} 继续。");
         let item = match judge::file(&self.store, ReviewCategory::Act, &task.title, &detail, &j, false,
