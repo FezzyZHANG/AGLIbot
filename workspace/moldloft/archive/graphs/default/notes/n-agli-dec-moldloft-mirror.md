@@ -1,11 +1,11 @@
 ---
 id: n-agli-dec-moldloft-mirror
 graph_id: default
-version: 4
+version: 5
 title: 'Moldloft auto-mirror (Scheme A): SQLite-authoritative incremental mirror with
   divergence guard and SSE status'
 kind: decision
-state: proposed
+state: accepted
 in_graph: true
 summary: '采用方案 A 消除手动 moldloft export：保持 SQLite 为唯一写权威（严守无双写 2PC 契约），新增显式 --mirror/MOLDLOFT_MIRROR
   单向增量镜像、外部 git pull 分叉防覆盖保护，以及工作台 SSE 同步状态指示与一键重试。 Scheme A eliminates manual `moldloft
@@ -14,7 +14,7 @@ summary: '采用方案 A 消除手动 moldloft export：保持 SQLite 为唯一�
   against external `git pull` overwrites, and workbench SSE sync status with manual
   retry.'
 created_at: '2026-11-30T17:27:12Z'
-updated_at: '2026-11-30T17:34:07Z'
+updated_at: '2026-12-01T02:26:36Z'
 adopted_body_hash: null
 links:
 - relation: relates
