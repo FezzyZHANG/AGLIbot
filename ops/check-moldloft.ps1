@@ -253,6 +253,9 @@ $env:ML_CHECK_SCOPE = $Scope
 $env:ML_CHECK_TARGET = $Target
 $env:ML_CHECK_SKIP_ARCHIVE = $SkipArchiveSync.IsPresent.ToString()
 $env:ML_CHECK_STRICT = $Strict.IsPresent.ToString()
+# Piped Python stdout otherwise uses the GBK locale code page; verify JSON can hold characters GBK cannot
+# encode, which crashed the moldloft subprocess and blocked every push (#124). Inherited by that subprocess.
+$env:PYTHONIOENCODING = 'utf-8'
 
 $pyCode | & $pythonExe -
 exit $LASTEXITCODE
